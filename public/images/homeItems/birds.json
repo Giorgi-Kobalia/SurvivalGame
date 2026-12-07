@@ -1,0 +1,122 @@
+{
+    "frames":  {
+                   "birds_000.png":  {
+                                         "frame":  {
+                                                       "x":  0,
+                                                       "y":  0,
+                                                       "w":  135,
+                                                       "h":  60
+                                                   },
+                                         "rotated":  false,
+                                         "trimmed":  false,
+                                         "spriteSourceSize":  {
+                                                                  "x":  0,
+                                                                  "y":  0,
+                                                                  "w":  135,
+                                                                  "h":  60
+                                                              },
+                                         "sourceSize":  {
+                                                            "w":  135,
+                                                            "h":  60
+                                                        }
+                                     },
+                   "birds_001.png":  {
+                                         "frame":  {
+                                                       "x":  135,
+                                                       "y":  0,
+                                                       "w":  135,
+                                                       "h":  60
+                                                   },
+                                         "rotated":  false,
+                                         "trimmed":  false,
+                                         "spriteSourceSize":  {
+                                                                  "x":  0,
+                                                                  "y":  0,
+                                                                  "w":  135,
+                                                                  "h":  60
+                                                              },
+                                         "sourceSize":  {
+                                                            "w":  135,
+                                                            "h":  60
+                                                        }
+                                     },
+                   "birds_002.png":  {
+                                         "frame":  {
+                                                       "x":  270,
+                                                       "y":  0,
+                                                       "w":  135,
+                                                       "h":  60
+                                                   },
+                                         "rotated":  false,
+                                         "trimmed":  false,
+                                         "spriteSourceSize":  {
+                                                                  "x":  0,
+                                                                  "y":  0,
+                                                                  "w":  135,
+                                                                  "h":  60
+                                                              },
+                                         "sourceSize":  {
+                                                            "w":  135,
+                                                            "h":  60
+                                                        }
+                                     },
+                   "birds_003.png":  {
+                                         "frame":  {
+                                                       "x":  405,
+                                                       "y":  0,
+                                                       "w":  135,
+                                                       "h":  60
+                                                   },
+                                         "rotated":  false,
+                                         "trimmed":  false,
+                                         "spriteSourceSize":  {
+                                                                  "x":  0,
+                                                                  "y":  0,
+                                                                  "w":  135,
+                                                                  "h":  60
+                                                              },
+                                         "sourceSize":  {
+                                                            "w":  135,
+                                                            "h":  60
+                                                        }
+                                     },
+                   "birds_004.png":  {
+                                         "frame":  {
+                                                       "x":  540,
+                                                       "y":  0,
+                                                       "w":  135,
+                                                       "h":  60
+                                                   },
+                                         "rotated":  false,
+                                         "trimmed":  false,
+                                         "spriteSourceSize":  {
+                                                                  "x":  0,
+                                                                  "y":  0,
+                                                                  "w":  135,
+                                                                  "h":  60
+                                                              },
+                                         "sourceSize":  {
+                                                            "w":  135,
+                                                            "h":  60
+                                                        }
+                                     }
+               },
+    "animations":  {
+                       "frames":  [
+                                      "birds_000.png",
+                                      "birds_001.png",
+                                      "birds_002.png",
+                                      "birds_003.png",
+                                      "birds_004.png"
+                                  ]
+                   },
+    "meta":  {
+                 "image":  "birds.png",
+                 "format":  "RGBA8888",
+                 "size":  {
+                              "w":  675,
+                              "h":  60
+                          },
+                 "scale":  "1"
+             }
+}

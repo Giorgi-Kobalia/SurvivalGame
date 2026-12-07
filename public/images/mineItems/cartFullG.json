@@ -1,0 +1,101 @@
+{
+    "frames":  {
+                   "cartFullG_000.png":  {
+                                             "frame":  {
+                                                           "x":  0,
+                                                           "y":  0,
+                                                           "w":  222,
+                                                           "h":  184
+                                                       },
+                                             "rotated":  false,
+                                             "trimmed":  false,
+                                             "spriteSourceSize":  {
+                                                                      "x":  0,
+                                                                      "y":  0,
+                                                                      "w":  222,
+                                                                      "h":  184
+                                                                  },
+                                             "sourceSize":  {
+                                                                "w":  222,
+                                                                "h":  184
+                                                            }
+                                         },
+                   "cartFullG_001.png":  {
+                                             "frame":  {
+                                                           "x":  222,
+                                                           "y":  0,
+                                                           "w":  222,
+                                                           "h":  184
+                                                       },
+                                             "rotated":  false,
+                                             "trimmed":  false,
+                                             "spriteSourceSize":  {
+                                                                      "x":  0,
+                                                                      "y":  0,
+                                                                      "w":  222,
+                                                                      "h":  184
+                                                                  },
+                                             "sourceSize":  {
+                                                                "w":  222,
+                                                                "h":  184
+                                                            }
+                                         },
+                   "cartFullG_002.png":  {
+                                             "frame":  {
+                                                           "x":  444,
+                                                           "y":  0,
+                                                           "w":  222,
+                                                           "h":  184
+                                                       },
+                                             "rotated":  false,
+                                             "trimmed":  false,
+                                             "spriteSourceSize":  {
+                                                                      "x":  0,
+                                                                      "y":  0,
+                                                                      "w":  222,
+                                                                      "h":  184
+                                                                  },
+                                             "sourceSize":  {
+                                                                "w":  222,
+                                                                "h":  184
+                                                            }
+                                         },
+                   "cartFullG_003.png":  {
+                                             "frame":  {
+                                                           "x":  666,
+                                                           "y":  0,
+                                                           "w":  222,
+                                                           "h":  184
+                                                       },
+                                             "rotated":  false,
+                                             "trimmed":  false,
+                                             "spriteSourceSize":  {
+                                                                      "x":  0,
+                                                                      "y":  0,
+                                                                      "w":  222,
+                                                                      "h":  184
+                                                                  },
+                                             "sourceSize":  {
+                                                                "w":  222,
+                                                                "h":  184
+                                                            }
+                                         }
+               },
+    "animations":  {
+                       "frames":  [
+                                      "cartFullG_000.png",
+                                      "cartFullG_001.png",
+                                      "cartFullG_002.png",
+                                      "cartFullG_003.png"
+                                  ]
+                   },
+    "meta":  {
+                 "image":  "cartFullG.png",
+                 "format":  "RGBA8888",
+                 "size":  {
+                              "w":  888,
+                              "h":  184
+                          },
+                 "scale":  "1"
+             }
+}

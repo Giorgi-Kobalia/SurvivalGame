@@ -1,0 +1,101 @@
+{
+    "frames":  {
+                   "cartG_000.png":  {
+                                         "frame":  {
+                                                       "x":  0,
+                                                       "y":  0,
+                                                       "w":  222,
+                                                       "h":  148
+                                                   },
+                                         "rotated":  false,
+                                         "trimmed":  false,
+                                         "spriteSourceSize":  {
+                                                                  "x":  0,
+                                                                  "y":  0,
+                                                                  "w":  222,
+                                                                  "h":  148
+                                                              },
+                                         "sourceSize":  {
+                                                            "w":  222,
+                                                            "h":  148
+                                                        }
+                                     },
+                   "cartG_001.png":  {
+                                         "frame":  {
+                                                       "x":  222,
+                                                       "y":  0,
+                                                       "w":  222,
+                                                       "h":  148
+                                                   },
+                                         "rotated":  false,
+                                         "trimmed":  false,
+                                         "spriteSourceSize":  {
+                                                                  "x":  0,
+                                                                  "y":  0,
+                                                                  "w":  222,
+                                                                  "h":  148
+                                                              },
+                                         "sourceSize":  {
+                                                            "w":  222,
+                                                            "h":  148
+                                                        }
+                                     },
+                   "cartG_002.png":  {
+                                         "frame":  {
+                                                       "x":  444,
+                                                       "y":  0,
+                                                       "w":  222,
+                                                       "h":  148
+                                                   },
+                                         "rotated":  false,
+                                         "trimmed":  false,
+                                         "spriteSourceSize":  {
+                                                                  "x":  0,
+                                                                  "y":  0,
+                                                                  "w":  222,
+                                                                  "h":  148
+                                                              },
+                                         "sourceSize":  {
+                                                            "w":  222,
+                                                            "h":  148
+                                                        }
+                                     },
+                   "cartG_003.png":  {
+                                         "frame":  {
+                                                       "x":  666,
+                                                       "y":  0,
+                                                       "w":  222,
+                                                       "h":  148
+                                                   },
+                                         "rotated":  false,
+                                         "trimmed":  false,
+                                         "spriteSourceSize":  {
+                                                                  "x":  0,
+                                                                  "y":  0,
+                                                                  "w":  222,
+                                                                  "h":  148
+                                                              },
+                                         "sourceSize":  {
+                                                            "w":  222,
+                                                            "h":  148
+                                                        }
+                                     }
+               },
+    "animations":  {
+                       "frames":  [
+                                      "cartG_000.png",
+                                      "cartG_001.png",
+                                      "cartG_002.png",
+                                      "cartG_003.png"
+                                  ]
+                   },
+    "meta":  {
+                 "image":  "cartG.png",
+                 "format":  "RGBA8888",
+                 "size":  {
+                              "w":  888,
+                              "h":  148
+                          },
+                 "scale":  "1"
+             }
+}

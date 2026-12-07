@@ -1,0 +1,185 @@
+{
+    "frames":  {
+                   "fire_000.png":  {
+                                        "frame":  {
+                                                      "x":  0,
+                                                      "y":  0,
+                                                      "w":  55,
+                                                      "h":  85
+                                                  },
+                                        "rotated":  false,
+                                        "trimmed":  false,
+                                        "spriteSourceSize":  {
+                                                                 "x":  0,
+                                                                 "y":  0,
+                                                                 "w":  55,
+                                                                 "h":  85
+                                                             },
+                                        "sourceSize":  {
+                                                           "w":  55,
+                                                           "h":  85
+                                                       }
+                                    },
+                   "fire_001.png":  {
+                                        "frame":  {
+                                                      "x":  55,
+                                                      "y":  0,
+                                                      "w":  55,
+                                                      "h":  85
+                                                  },
+                                        "rotated":  false,
+                                        "trimmed":  false,
+                                        "spriteSourceSize":  {
+                                                                 "x":  0,
+                                                                 "y":  0,
+                                                                 "w":  55,
+                                                                 "h":  85
+                                                             },
+                                        "sourceSize":  {
+                                                           "w":  55,
+                                                           "h":  85
+                                                       }
+                                    },
+                   "fire_002.png":  {
+                                        "frame":  {
+                                                      "x":  110,
+                                                      "y":  0,
+                                                      "w":  55,
+                                                      "h":  85
+                                                  },
+                                        "rotated":  false,
+                                        "trimmed":  false,
+                                        "spriteSourceSize":  {
+                                                                 "x":  0,
+                                                                 "y":  0,
+                                                                 "w":  55,
+                                                                 "h":  85
+                                                             },
+                                        "sourceSize":  {
+                                                           "w":  55,
+                                                           "h":  85
+                                                       }
+                                    },
+                   "fire_003.png":  {
+                                        "frame":  {
+                                                      "x":  165,
+                                                      "y":  0,
+                                                      "w":  55,
+                                                      "h":  85
+                                                  },
+                                        "rotated":  false,
+                                        "trimmed":  false,
+                                        "spriteSourceSize":  {
+                                                                 "x":  0,
+                                                                 "y":  0,
+                                                                 "w":  55,
+                                                                 "h":  85
+                                                             },
+                                        "sourceSize":  {
+                                                           "w":  55,
+                                                           "h":  85
+                                                       }
+                                    },
+                   "fire_004.png":  {
+                                        "frame":  {
+                                                      "x":  220,
+                                                      "y":  0,
+                                                      "w":  55,
+                                                      "h":  85
+                                                  },
+                                        "rotated":  false,
+                                        "trimmed":  false,
+                                        "spriteSourceSize":  {
+                                                                 "x":  0,
+                                                                 "y":  0,
+                                                                 "w":  55,
+                                                                 "h":  85
+                                                             },
+                                        "sourceSize":  {
+                                                           "w":  55,
+                                                           "h":  85
+                                                       }
+                                    },
+                   "fire_005.png":  {
+                                        "frame":  {
+                                                      "x":  275,
+                                                      "y":  0,
+                                                      "w":  55,
+                                                      "h":  85
+                                                  },
+                                        "rotated":  false,
+                                        "trimmed":  false,
+                                        "spriteSourceSize":  {
+                                                                 "x":  0,
+                                                                 "y":  0,
+                                                                 "w":  55,
+                                                                 "h":  85
+                                                             },
+                                        "sourceSize":  {
+                                                           "w":  55,
+                                                           "h":  85
+                                                       }
+                                    },
+                   "fire_006.png":  {
+                                        "frame":  {
+                                                      "x":  330,
+                                                      "y":  0,
+                                                      "w":  55,
+                                                      "h":  85
+                                                  },
+                                        "rotated":  false,
+                                        "trimmed":  false,
+                                        "spriteSourceSize":  {
+                                                                 "x":  0,
+                                                                 "y":  0,
+                                                                 "w":  55,
+                                                                 "h":  85
+                                                             },
+                                        "sourceSize":  {
+                                                           "w":  55,
+                                                           "h":  85
+                                                       }
+                                    },
+                   "fire_007.png":  {
+                                        "frame":  {
+                                                      "x":  385,
+                                                      "y":  0,
+                                                      "w":  55,
+                                                      "h":  85
+                                                  },
+                                        "rotated":  false,
+                                        "trimmed":  false,
+                                        "spriteSourceSize":  {
+                                                                 "x":  0,
+                                                                 "y":  0,
+                                                                 "w":  55,
+                                                                 "h":  85
+                                                             },
+                                        "sourceSize":  {
+                                                           "w":  55,
+                                                           "h":  85
+                                                       }
+                                    }
+               },
+    "animations":  {
+                       "frames":  [
+                                      "fire_000.png",
+                                      "fire_001.png",
+                                      "fire_002.png",
+                                      "fire_003.png",
+                                      "fire_004.png",
+                                      "fire_005.png",
+                                      "fire_006.png",
+                                      "fire_007.png"
+                                  ]
+                   },
+    "meta":  {
+                 "image":  "fire.png",
+                 "format":  "RGBA8888",
+                 "size":  {
+                              "w":  440,
+                              "h":  85
+                          },
+                 "scale":  "1"
+             }
+}
