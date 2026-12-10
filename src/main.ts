@@ -43,7 +43,7 @@ async function startGame(): Promise<void> {
 
     await app.init({
       resizeTo: window,
-      resolution: Math.max(window.devicePixelRatio || 1, 1),
+      resolution: Math.max(window.devicePixelRatio || 1, 2),
       autoDensity: true,
       backgroundColor: THEME.bgDark,
       antialias: true,

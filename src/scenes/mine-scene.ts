@@ -1,9 +1,10 @@
-import { AnimatedSprite, Assets, Container, Graphics, Sprite, Text } from "pixi.js";
-import { CONFIG, GAME_CONSTANTS, THEME } from "../constants";
+import { AnimatedSprite, Assets, Container, Graphics, Sprite } from "pixi.js";
+import { MinerGnomeVisual } from "../art";
+import { CONFIG, GAME_CONSTANTS } from "../constants";
 import { eventBus } from "../core";
-import { createAnimatedSprite, formatTimer, makeInteractive } from "../functions";
+import { clamp, createAnimatedSprite, formatTimer, makeInteractive } from "../functions";
 import { gameStore } from "../systems";
-import { drawPanel } from "../ui";
+import { RusticTimerBadge } from "../ui";
 import { BaseScene } from "./base-scene";
 
 interface CartVisual {
@@ -20,15 +21,12 @@ export class MineScene extends BaseScene {
   private carts: CartVisual[] = [];
   private cartHitArea = new Graphics();
 
-  private gnomeContainer = new Container();
-  private gnomeTimerText: Text;
-
-  private timerContainer = new Container();
-  private timerBg = new Graphics();
-  private timerProgress = new Graphics();
-  private timerText: Text;
+  private gnome: MinerGnomeVisual;
+  private gnomeTimer: RusticTimerBadge;
+  private cartTimer: RusticTimerBadge;
 
   private lastCartCount = -1;
+  private cartRollSoundTimer = 0;
 
   constructor() {
     super();
@@ -68,52 +66,62 @@ export class MineScene extends BaseScene {
             (gameStore.mine.totalMs - gameStore.mine.elapsedMs) / 1000
           );
           return {
-            text: "⛏️ Carts Mining...",
+            text: "Carts Mining...",
             subtext: `${formatTimer(rem)} remaining`,
           };
         }
         return {
-          text: `🚃 Send ${lvl.carts} Ore Cart${lvl.carts > 1 ? "s" : ""}`,
-          subtext: `Costs ${CONFIG.ENERGY_COST_MINING} ⚡ · Yields ${lvl.oreMin}–${lvl.oreMax} Ore`,
+          text: `Send ${lvl.carts} Ore Cart${lvl.carts > 1 ? "s" : ""}`,
+          subtext: `Costs ${CONFIG.ENERGY_COST_MINING} Energy · Yields ${lvl.oreMin}–${lvl.oreMax} Ore`,
         };
       },
       hoverScale: 1,
     });
     this.container.addChild(this.cartHitArea);
 
-    // Gnome auto-miner visual
-    this.gnomeTimerText = new Text({
-      text: "10s",
-      style: {
-        fontFamily: THEME.fontFamily,
-        fontSize: 17,
-        fontWeight: "bold",
-        fill: THEME.goldHex,
+    // Animated storybook Miner Gnome right beside the protruding mine cliff face!
+    this.gnome = new MinerGnomeVisual();
+    this.gnome.container.position.set(1432, 855);
+    makeInteractive({
+      target: this.gnome.container,
+      onClick: () => {
+        const lvl = gameStore.stats.minerLevel;
+        if (lvl <= 0) return;
+        const ore = CONFIG.MINE_MINER_LEVELS[lvl - 1].ore;
+        eventBus.emit("sfx", "gnome_voice");
+        eventBus.emit("notify", {
+          text: `Miner Gnome Lv.${lvl}: mines +${ore} Ore every ${CONFIG.MINE_MINER_CD_SEC}s`,
+          tone: "gold",
+        });
       },
-    });
-    this.gnomeTimerText.resolution = 2;
-    this.buildGnome();
-    this.container.addChild(this.gnomeContainer);
-
-    // Mine countdown timer badge
-    this.timerText = new Text({
-      text: "",
-      style: {
-        fontFamily: THEME.fontFamily,
-        fontSize: 28,
-        fontWeight: "bold",
-        fill: THEME.goldHex,
-        letterSpacing: 2,
+      tooltip: () => {
+        const lvl = gameStore.stats.minerLevel;
+        if (lvl <= 0) return null;
+        const ore = CONFIG.MINE_MINER_LEVELS[lvl - 1].ore;
+        return {
+          text: `Miner Gnome (Lv.${lvl})`,
+          subtext: `Auto-mines +${ore} Ore every ${CONFIG.MINE_MINER_CD_SEC}s`,
+        };
       },
+      hoverScale: 1.03,
     });
-    this.timerText.resolution = 2;
-    this.timerText.anchor.set(0.5, 0);
-    this.timerText.position.set(100, 8);
+    this.container.addChild(this.gnome.container);
 
-    this.timerContainer.addChild(this.timerBg, this.timerProgress, this.timerText);
-    this.timerContainer.position.set(GAME_CONSTANTS.width / 2 - 100, 446);
-    this.timerContainer.visible = false;
-    this.container.addChild(this.timerContainer);
+    // Compact rustic timer badge tucked neatly under the Gnome's boots
+    this.gnomeTimer = new RusticTimerBadge({
+      accentColor: 0xe8b948,
+      compact: true,
+    });
+    this.gnomeTimer.container.position.set(1435, 888);
+    this.container.addChild(this.gnomeTimer.container);
+
+    // Sleek rustic cart-run timer badge centered above the tracks
+    this.cartTimer = new RusticTimerBadge({
+      accentColor: 0xf2c95c,
+    });
+    this.cartTimer.container.position.set(GAME_CONSTANTS.width / 2, 468);
+    this.cartTimer.container.visible = false;
+    this.container.addChild(this.cartTimer.container);
 
     // Travel pointer
     this.addPointer(75, 360);
@@ -122,22 +130,6 @@ export class MineScene extends BaseScene {
     this.subscribe(eventBus.on("state:changed", () => this.syncMineVisuals()));
     this.rebuildCarts();
     this.syncMineVisuals();
-  }
-
-  private buildGnome(): void {
-    this.gnomeContainer.position.set(200, 326);
-
-    const pillBg = new Graphics();
-    drawPanel(pillBg, 96, 30, 8, 0x180e05, THEME.goldBorder, 1.6, 0.92);
-    this.gnomeTimerText.anchor.set(0.5);
-    this.gnomeTimerText.position.set(48, 15);
-
-    const gnomeCart = createAnimatedSprite("mine_cart_full_sheet", 0.14);
-    const sc = 84 / gnomeCart.texture.width;
-    gnomeCart.scale.set(sc);
-    gnomeCart.position.set(6, 36);
-
-    this.gnomeContainer.addChild(pillBg, this.gnomeTimerText, gnomeCart);
   }
 
   private rebuildCarts(): void {
@@ -176,12 +168,16 @@ export class MineScene extends BaseScene {
   private syncMineVisuals(): void {
     this.rebuildCarts();
 
-    // Update gnome visibility & countdown
+    // Update gnome visibility & sleek radial countdown badge
     const hasGnome = gameStore.stats.minerLevel > 0;
-    this.gnomeContainer.visible = hasGnome;
+    this.gnome.container.visible = hasGnome;
+    this.gnomeTimer.container.visible = hasGnome;
     if (hasGnome) {
       const ore = CONFIG.MINE_MINER_LEVELS[gameStore.stats.minerLevel - 1].ore;
-      this.gnomeTimerText.text = `⛏️ ${Math.ceil(gameStore.mine.minerCountdown)}s (+${ore})`;
+      const cd = CONFIG.MINE_MINER_CD_SEC;
+      const rem = Math.max(0, gameStore.mine.minerCountdown);
+      const pct = clamp(1 - rem / cd, 0, 1);
+      this.gnomeTimer.updateState(`${Math.ceil(rem)}s · +${ore}`, pct);
     }
 
     // Update cart positions & sprites (mineFront becomes solid rock at worldX = 1500)
@@ -199,19 +195,14 @@ export class MineScene extends BaseScene {
       cart.container.visible = !isHidden;
     }
 
-    // Timer badge
+    // Sleek rustic cart run timer
     if (m.active) {
-      this.timerContainer.visible = true;
-      drawPanel(this.timerBg, 200, 62, 10, THEME.panelDark, THEME.goldBorder, 2, 0.95);
+      this.cartTimer.container.visible = true;
       const remSec = Math.max(0, (m.totalMs - m.elapsedMs) / 1000);
-      this.timerText.text = formatTimer(remSec);
-
-      const pct = m.totalMs > 0 ? Math.min(1, m.elapsedMs / m.totalMs) : 0;
-      this.timerProgress.clear();
-      this.timerProgress.roundRect(14, 46, 172, 8, 4).fill(0x120903);
-      this.timerProgress.roundRect(14, 46, 172 * pct, 8, 4).fill(0xf4d060);
+      const pct = m.totalMs > 0 ? clamp(m.elapsedMs / m.totalMs, 0, 1) : 0;
+      this.cartTimer.updateState(formatTimer(remSec), pct);
     } else {
-      this.timerContainer.visible = false;
+      this.cartTimer.container.visible = false;
     }
   }
 
@@ -220,6 +211,23 @@ export class MineScene extends BaseScene {
     this.sky.x += 22 * dt;
     if (this.sky.x > GAME_CONSTANTS.width + 60) {
       this.sky.x = -this.sky.width - 40;
+    }
+
+    if (this.gnome.container.visible) {
+      this.gnome.update(deltaMs);
+    }
+
+    // Play rhythmic steel rail rolling clacks ONLY while carts are actively rolling
+    const m = gameStore.mine;
+    if (m.active && (m.phase === "going" || m.phase === "returning")) {
+      const intervalMs = Math.max(150, Math.round(m.travelMs / 10));
+      this.cartRollSoundTimer += deltaMs;
+      if (this.cartRollSoundTimer >= intervalMs) {
+        this.cartRollSoundTimer = 0;
+        eventBus.emit("sfx", "cart_tick");
+      }
+    } else {
+      this.cartRollSoundTimer = 0;
     }
   }
 }

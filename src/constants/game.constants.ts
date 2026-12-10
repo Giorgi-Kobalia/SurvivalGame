@@ -15,27 +15,33 @@ export const GAME_CONSTANTS = {
 } as const;
 
 export const THEME = {
-  bgDark: 0x0d0a06,
-  panelDark: 0x261408,
-  panelMid: 0x3d2010,
-  panelLight: 0x5a3018,
-  panelHover: 0x72401f,
-  gold: 0xf4d060,
+  bgDark: 0x160e08,
+  panelDark: 0x2a180c,
+  panelMid: 0x422614,
+  panelLight: 0x5c361c,
+  panelHover: 0x734424,
+  parchment: 0xf4e3be,
+  parchmentDark: 0xe3cca0,
+  parchmentBorder: 0xa67942,
+  terracotta: 0xc45a34,
+  sage: 0x5c7f3b,
+  lakeTeal: 0x2d5e64,
+  gold: 0xf2c95c,
   goldHex: "#f4d060",
-  goldBorder: 0xc8961e,
+  goldBorder: 0xc29032,
   goldBright: 0xffe28a,
-  amberText: "#d4a86a",
+  amberText: "#d8b47c",
   creamText: "#fff6dc",
-  green: 0x2ecc71,
-  greenHex: "#6fcf6f",
-  orange: 0xe67e22,
-  red: 0xe74c3c,
-  redDark: 0x6e1919,
-  redBorder: 0xc04040,
-  blue: 0x3498db,
-  blueDark: 0x1a4a7e,
-  blueLight: 0x4090cc,
-  purple: 0x9b59b6,
+  green: 0x52a858,
+  greenHex: "#7bd47e",
+  orange: 0xd9822b,
+  red: 0xc94a38,
+  redDark: 0x6b221a,
+  redBorder: 0xc25444,
+  blue: 0x4895b8,
+  blueDark: 0x224c5c,
+  blueLight: 0x6ab0c9,
+  purple: 0x9b6b9e,
   fontFamily: "Georgia, 'Times New Roman', serif",
 } as const;
 
@@ -98,16 +104,24 @@ export const CONFIG = {
   ],
   FARM_CROPS: ["wheat", "cucumber", "tomato"] as CropId[],
 
-  // Electric Fishing Net progression (from README planned dock system)
+  // Manual Fishing Rod progression (rewards active fishing over passive helper)
+  FISHING_ROD_LEVELS: [
+    { fishNormal: 1, fishPerfect: 2, zoneWidth: 22, perfectWidth: 6, upgradeCost: 100 },
+    { fishNormal: 2, fishPerfect: 4, zoneWidth: 25, perfectWidth: 7.5, upgradeCost: 220 },
+    { fishNormal: 3, fishPerfect: 6, zoneWidth: 28, perfectWidth: 9, upgradeCost: 420 },
+    { fishNormal: 5, fishPerfect: 9, zoneWidth: 31, perfectWidth: 11, upgradeCost: null },
+  ],
+
+  // Hired Fisherman passive helper progression (balanced alongside Miner Gnome)
   FISHING_NET_LEVELS: [
-    { fishMin: 2, fishMax: 4, cost: 120 },
-    { fishMin: 4, fishMax: 7, cost: 240 },
-    { fishMin: 6, fishMax: 10, cost: 420 },
+    { fishMin: 1, fishMax: 2, cost: 150 },
+    { fishMin: 2, fishMax: 4, cost: 280 },
+    { fishMin: 3, fishMax: 5, cost: 460 },
   ],
   FISHING_NET_SPEED_LEVELS: [
-    { durationSec: 18, upgradeCost: 100 },
-    { durationSec: 12, upgradeCost: 200 },
-    { durationSec: 7, upgradeCost: null },
+    { durationSec: 18, upgradeCost: 120 },
+    { durationSec: 13, upgradeCost: 240 },
+    { durationSec: 9, upgradeCost: null },
   ],
 
   MARKET_HOT_BONUS: 1.25,
@@ -318,7 +332,7 @@ export const LOCATIONS: LocationMeta[] = [
     name: "Fishing",
     emoji: "🎣",
     shortcut: "4",
-    description: "Cast rod or run electric fishing net",
+    description: "Cast your rod from the pier or hire a fisherman",
   },
   {
     id: "market",

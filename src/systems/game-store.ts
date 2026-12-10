@@ -140,10 +140,10 @@ export class GameStore {
         const lvl = CONFIG.MINE_LEVELS[this.stats.mineLevel];
         const oreCount = randomInt(lvl.oreMin, lvl.oreMax);
         this.addItem("ore", oreCount);
-        eventBus.emit("sfx", "harvest");
+        eventBus.emit("sfx", "cart_return");
         if (this.currentLocation === "mine") {
           eventBus.emit("floatingText", {
-            text: `+${oreCount} 🪨 Ore`,
+            text: `+${oreCount} Ore`,
             x: 680,
             y: 520,
             color: "#ffe28a",
@@ -162,14 +162,14 @@ export class GameStore {
         this.addItem("ore", ore, true);
         if (this.currentLocation === "mine") {
           eventBus.emit("floatingText", {
-            text: `+${ore} 🪨 (Gnome)`,
-            x: 245,
-            y: 315,
+            text: `+${ore} Ore (Gnome)`,
+            x: 1445,
+            y: 675,
             color: "#9ef0a0",
           });
         } else {
           eventBus.emit("notify", {
-            text: `⛏️ Gnome mined +${ore} Ore!`,
+            text: `Gnome mined +${ore} Ore!`,
             tone: "green",
           });
         }
@@ -189,7 +189,7 @@ export class GameStore {
         eventBus.emit("sfx", "cook_done");
         eventBus.emit("notify", {
           text: recipe
-            ? `${recipe.emoji} ${recipe.name} is ready at the boiler!`
+            ? `${recipe.name} is ready at the boiler!`
             : "Dish is ready at Home!",
           tone: "green",
         });
@@ -198,24 +198,47 @@ export class GameStore {
       eventBus.emit("cooking:changed", undefined);
     }
 
-    // 4. Electric Fishing Net Timer
-    if (this.electricNet.active) {
-      this.electricNet.elapsedSec += dtSec;
-      needsPeriodicSave = true;
-      if (this.electricNet.elapsedSec >= this.electricNet.durationSec) {
-        this.electricNet.elapsedSec = this.electricNet.durationSec;
-        this.electricNet.active = false;
-        this.electricNet.ready = true;
-        const netCfg = CONFIG.FISHING_NET_LEVELS[Math.max(0, this.stats.fishingNetLevel - 1)];
-        this.electricNet.pendingFish = randomInt(netCfg.fishMin, netCfg.fishMax);
-        eventBus.emit("sfx", "catch");
-        eventBus.emit("notify", {
-          text: `⚡ Electric net raised! ${this.electricNet.pendingFish} fish ready at Fishing!`,
-          tone: "green",
-        });
-        this.save();
+    // 4. Hired Fisherman Auto-Catcher (mirrors Miner Gnome!)
+    if (this.stats.fishingNetLevel > 0) {
+      const speedCfg =
+        CONFIG.FISHING_NET_SPEED_LEVELS[this.stats.fishingNetSpeedLevel];
+      this.electricNet.durationSec = speedCfg.durationSec;
+
+      if (!this.electricNet.ready) {
+        this.electricNet.active = true;
+        this.electricNet.elapsedSec += dtSec;
+        if (this.electricNet.elapsedSec >= this.electricNet.durationSec) {
+          this.electricNet.elapsedSec = 0;
+          const netCfg =
+            CONFIG.FISHING_NET_LEVELS[Math.max(0, this.stats.fishingNetLevel - 1)];
+          const caught = randomInt(netCfg.fishMin, netCfg.fishMax);
+
+          if (this.addItem("fish", caught, true)) {
+            eventBus.emit("fishing:worker-catch", { count: caught });
+            if (this.currentLocation === "fishing") {
+              eventBus.emit("sfx", "catch");
+              eventBus.emit("floatingText", {
+                text: `+${caught} Fish (Fisherman)`,
+                x: 1345,
+                y: 470,
+                color: "#a8f0e8",
+              });
+            } else {
+              eventBus.emit("notify", {
+                text: `Fisherman caught +${caught} Fish!`,
+                tone: "green",
+              });
+            }
+          } else {
+            // Inventory full — keep catch waiting in fisherman's wicker basket
+            this.electricNet.active = false;
+            this.electricNet.ready = true;
+            this.electricNet.pendingFish += caught;
+            this.save();
+          }
+        }
+        eventBus.emit("fishing:changed", undefined);
       }
-      eventBus.emit("fishing:changed", undefined);
     }
 
     if (needsPeriodicSave) {
@@ -241,7 +264,7 @@ export class GameStore {
     if (this.stats.energy < energyAmt) {
       eventBus.emit("sfx", "error");
       eventBus.emit("notify", {
-        text: `Need ${energyAmt} ⚡ energy! Rest in your hammock at Home.`,
+        text: `Need ${energyAmt} Energy! Rest in your hammock at Home.`,
         tone: "red",
       });
       return false;
@@ -279,14 +302,16 @@ export class GameStore {
       eventBus.emit("cooking:changed", undefined);
     }
 
-    // Finish any active electric fishing net overnight
-    if (this.electricNet.active) {
-      this.electricNet.elapsedSec = this.electricNet.durationSec;
-      this.electricNet.active = false;
-      this.electricNet.ready = true;
+    // Fisherman overnight catch if hired
+    if (this.stats.fishingNetLevel > 0) {
       const netCfg =
         CONFIG.FISHING_NET_LEVELS[Math.max(0, this.stats.fishingNetLevel - 1)];
-      this.electricNet.pendingFish = randomInt(netCfg.fishMin, netCfg.fishMax);
+      const caught = randomInt(netCfg.fishMin, netCfg.fishMax);
+      if (!this.addItem("fish", caught, true)) {
+        this.electricNet.ready = true;
+        this.electricNet.pendingFish += caught;
+      }
+      this.electricNet.elapsedSec = 0;
       eventBus.emit("fishing:changed", undefined);
     }
 
@@ -300,19 +325,19 @@ export class GameStore {
       }
       eventBus.emit("notify", {
         text: cookedDishName
-          ? `☀️ Day ${this.stats.day}! ${cookedDishName} is ready & farmer brought +${count} crops!`
-          : `☀️ Day ${this.stats.day}! Farmer brought +${count} crops!`,
+          ? `Day ${this.stats.day}! ${cookedDishName} is ready & farmer brought +${count} crops!`
+          : `Day ${this.stats.day}! Farmer brought +${count} crops!`,
         tone: "green",
       });
     } else if (cookedDishName) {
       eventBus.emit("notify", {
-        text: `☀️ Day ${this.stats.day}! 🍲 ${cookedDishName} finished cooking overnight!`,
+        text: `Day ${this.stats.day}! ${cookedDishName} finished cooking overnight!`,
         tone: "green",
       });
     } else {
       const hotName = ITEMS[this.stats.dailyHotItem].name;
       eventBus.emit("notify", {
-        text: `☀️ Day ${this.stats.day}! Market hot deal: ${hotName} (+25%)`,
+        text: `Day ${this.stats.day}! Market hot deal: ${hotName} (+25%)`,
         tone: "gold",
       });
     }
@@ -342,7 +367,7 @@ export class GameStore {
     eventBus.emit("sfx", "eat");
     eventBus.emit("state:changed", undefined);
     eventBus.emit("notify", {
-      text: `${item.emoji} Ate ${item.name}: +${gained} hunger`,
+      text: `Ate ${item.name}: +${gained} Hunger`,
       tone: "green",
     });
     this.save();
@@ -361,7 +386,7 @@ export class GameStore {
         eventBus.emit("inventory:changed", { addedSlotIndex: i });
         if (!silent) {
           eventBus.emit("notify", {
-            text: `${ITEMS[id].emoji} +${count} ${ITEMS[id].name}`,
+            text: `+${count} ${ITEMS[id].name}`,
             tone: "gold",
           });
         }
@@ -376,7 +401,7 @@ export class GameStore {
         eventBus.emit("inventory:changed", { addedSlotIndex: i });
         if (!silent) {
           eventBus.emit("notify", {
-            text: `${ITEMS[id].emoji} +${count} ${ITEMS[id].name}`,
+            text: `+${count} ${ITEMS[id].name}`,
             tone: "gold",
           });
         }
@@ -443,7 +468,7 @@ export class GameStore {
     eventBus.emit("sfx", "plant");
     eventBus.emit("farm:changed", undefined);
     eventBus.emit("notify", {
-      text: `${ITEMS[type].emoji} Planted ${ITEMS[type].name}`,
+      text: `Planted ${ITEMS[type].name}`,
       tone: "green",
     });
     this.save();
@@ -473,7 +498,7 @@ export class GameStore {
       eventBus.emit("state:changed", undefined);
       eventBus.emit("farm:changed", undefined);
       eventBus.emit("notify", {
-        text: `${ITEMS[type].emoji} Planted ${planted}× ${ITEMS[type].name}!`,
+        text: `Planted ${planted}× ${ITEMS[type].name}!`,
         tone: "green",
       });
       this.save();
@@ -513,7 +538,7 @@ export class GameStore {
       eventBus.emit("sfx", "harvest");
       eventBus.emit("farm:changed", undefined);
       eventBus.emit("notify", {
-        text: `🌾 Harvested ${count} crops!`,
+        text: `Harvested ${count} crops!`,
         tone: "green",
       });
       this.save();
@@ -577,7 +602,7 @@ export class GameStore {
     eventBus.emit("cooking:changed", undefined);
     eventBus.emit("modal:close", undefined);
     eventBus.emit("notify", {
-      text: `🔥 Cooking ${recipe.name} (${recipe.cookTimeSec}s)...`,
+      text: `Cooking ${recipe.name} (${recipe.cookTimeSec}s)...`,
       tone: "gold",
     });
     this.save();
@@ -593,7 +618,7 @@ export class GameStore {
     eventBus.emit("sfx", "harvest");
     eventBus.emit("cooking:changed", undefined);
     eventBus.emit("floatingText", {
-      text: `${recipe.emoji} +1 ${recipe.name}`,
+      text: `+1 ${recipe.name}`,
       x: 840,
       y: 520,
       color: "#9ef0a0",
@@ -633,56 +658,39 @@ export class GameStore {
     return true;
   }
 
-  // ==================== FISHING (ELECTRIC NET) ====================
+  // ==================== FISHING (HIRED FISHERMAN) ====================
 
   public isElectricNetUnlocked(): boolean {
     return this.stats.fishingNetLevel > 0;
   }
 
   public startElectricNet(): boolean {
+    // Kept for backwards compatibility — Fisherman fishes automatically once hired!
     if (!this.isElectricNetUnlocked()) {
       eventBus.emit("notify", {
-        text: "Unlock the Electric Net in Home Blueprints!",
+        text: "Hire the Fisherman in Home Blueprints!",
         tone: "gold",
       });
       return false;
     }
-    if (this.electricNet.active || this.electricNet.ready) return false;
-    if (!this.spendEnergy(CONFIG.ENERGY_COST_NET)) return false;
-
-    const durationSec =
-      CONFIG.FISHING_NET_SPEED_LEVELS[this.stats.fishingNetSpeedLevel].durationSec;
-    this.electricNet = {
-      active: true,
-      ready: false,
-      elapsedSec: 0,
-      durationSec,
-      pendingFish: 0,
-    };
-
-    eventBus.emit("sfx", "splash");
-    eventBus.emit("fishing:changed", undefined);
-    eventBus.emit("notify", {
-      text: `⚡ Electric net lowered (${durationSec}s)...`,
-      tone: "gold",
-    });
-    this.save();
     return true;
   }
 
   public collectElectricNet(): boolean {
-    if (!this.electricNet.ready) return false;
+    if (!this.electricNet.ready || this.electricNet.pendingFish <= 0) return false;
     const count = this.electricNet.pendingFish;
     if (!this.addItem("fish", count)) return false;
 
     this.electricNet = createDefaultElectricNet();
+    this.electricNet.durationSec =
+      CONFIG.FISHING_NET_SPEED_LEVELS[this.stats.fishingNetSpeedLevel].durationSec;
     eventBus.emit("sfx", "catch");
     eventBus.emit("fishing:changed", undefined);
     eventBus.emit("floatingText", {
-      text: `+${count} 🐟 Fish (Net!)`,
-      x: 1180,
-      y: 520,
-      color: "#7dd3fc",
+      text: `+${count} Fish (Basket!)`,
+      x: 1345,
+      y: 470,
+      color: "#a8f0e8",
     });
     this.save();
     return true;
@@ -712,7 +720,7 @@ export class GameStore {
     eventBus.emit("sfx", "coin");
     eventBus.emit("state:changed", undefined);
     eventBus.emit("notify", {
-      text: `💰 Sold ${qty}× ${ITEMS[id].name} for +${earned}g!`,
+      text: `Sold ${qty}× ${ITEMS[id].name} for +${earned}g!`,
       tone: "gold",
     });
     this.save();
@@ -749,7 +757,7 @@ export class GameStore {
       eventBus.emit("sfx", "coin");
       eventBus.emit("state:changed", undefined);
       eventBus.emit("notify", {
-        text: `💰 Sold goods for +${totalEarned}g!`,
+        text: `Sold goods for +${totalEarned}g!`,
         tone: "gold",
       });
       this.save();
@@ -782,14 +790,14 @@ export class GameStore {
     if (item.energyRestore) {
       this.stats.energy = clamp(this.stats.energy + item.energyRestore, 0, 100);
       eventBus.emit("notify", {
-        text: `${item.emoji} +${item.energyRestore} ⚡ Energy!`,
+        text: `+${item.energyRestore} Energy!`,
         tone: "green",
       });
     }
     if (item.hungerRestore) {
       this.stats.hunger = clamp(this.stats.hunger + item.hungerRestore, 0, 100);
       eventBus.emit("notify", {
-        text: `${item.emoji} +${item.hungerRestore} 🍖 Hunger!`,
+        text: `+${item.hungerRestore} Hunger!`,
         tone: "green",
       });
     }
@@ -800,7 +808,7 @@ export class GameStore {
         this.addItem(crop, 1, true);
       }
       eventBus.emit("notify", {
-        text: `${item.emoji} Received ${item.givesRandomCrops} fresh crops!`,
+        text: `Received ${item.givesRandomCrops} fresh crops!`,
         tone: "green",
       });
     }
@@ -820,7 +828,7 @@ export class GameStore {
       this.stats.gold -= cur.upgradeCost;
       this.stats.mineLevel++;
       eventBus.emit("notify", {
-        text: `🚃 Carts upgraded to ${CONFIG.MINE_LEVELS[this.stats.mineLevel].carts}!`,
+        text: `Carts upgraded to ${CONFIG.MINE_LEVELS[this.stats.mineLevel].carts}!`,
         tone: "green",
       });
     } else if (type === "speed") {
@@ -829,7 +837,7 @@ export class GameStore {
       this.stats.gold -= cur.upgradeCost;
       this.stats.mineSpeedLevel++;
       eventBus.emit("notify", {
-        text: `⚡ Mine cart speed lvl.${this.stats.mineSpeedLevel + 1}!`,
+        text: `Mine cart speed Lv.${this.stats.mineSpeedLevel + 1}!`,
         tone: "green",
       });
     } else if (type === "miner") {
@@ -839,7 +847,7 @@ export class GameStore {
       this.stats.minerLevel++;
       this.mine.minerCountdown = CONFIG.MINE_MINER_CD_SEC;
       eventBus.emit("notify", {
-        text: `⛏️ Gnome lvl.${this.stats.minerLevel} (${next.ore} ore / 10s)!`,
+        text: `Miner Gnome Lv.${this.stats.minerLevel} (${next.ore} ore / 10s)!`,
         tone: "green",
       });
     }
@@ -858,7 +866,7 @@ export class GameStore {
       this.stats.gold -= cur.upgradeCost;
       this.stats.farmPlotLevel++;
       eventBus.emit("notify", {
-        text: `🌱 Unlocked ${CONFIG.FARM_PLOT_LEVELS[this.stats.farmPlotLevel].slots} farm plots!`,
+        text: `Unlocked ${CONFIG.FARM_PLOT_LEVELS[this.stats.farmPlotLevel].slots} farm plots!`,
         tone: "green",
       });
     } else if (type === "scarecrow") {
@@ -868,7 +876,7 @@ export class GameStore {
       this.stats.gold -= CONFIG.FARM_SCARECROW_COST;
       this.stats.farmScarecrow = true;
       eventBus.emit("notify", {
-        text: "🪄 Scarecrow placed! Crops grow 1 day faster!",
+        text: "Scarecrow placed! Crops grow 1 day faster!",
         tone: "green",
       });
     } else if (type === "gnome") {
@@ -877,7 +885,7 @@ export class GameStore {
       this.stats.gold -= next.cost;
       this.stats.farmGnomeLevel++;
       eventBus.emit("notify", {
-        text: `🧑‍🌾 Farmer lvl.${this.stats.farmGnomeLevel} (+${next.crops} crops/day)!`,
+        text: `Farmhand Lv.${this.stats.farmGnomeLevel} (+${next.crops} crops/day)!`,
         tone: "green",
       });
     }
@@ -890,16 +898,28 @@ export class GameStore {
   }
 
   public buyFishingUpgrade(type: FishingUpgradeType): boolean {
-    if (type === "net") {
+    if (type === "rod") {
+      const cur = CONFIG.FISHING_ROD_LEVELS[this.stats.fishingRodLevel];
+      if (!cur.upgradeCost || this.stats.gold < cur.upgradeCost) return false;
+      this.stats.gold -= cur.upgradeCost;
+      this.stats.fishingRodLevel++;
+      const next = CONFIG.FISHING_ROD_LEVELS[this.stats.fishingRodLevel];
+      eventBus.emit("notify", {
+        text: `Fishing Rod Lv.${this.stats.fishingRodLevel + 1}: ${next.fishNormal} Fish (${next.fishPerfect} on Perfect)!`,
+        tone: "green",
+      });
+    } else if (type === "net") {
       const next = CONFIG.FISHING_NET_LEVELS[this.stats.fishingNetLevel];
       if (!next || this.stats.gold < next.cost) return false;
       this.stats.gold -= next.cost;
       this.stats.fishingNetLevel++;
+      this.electricNet.durationSec =
+        CONFIG.FISHING_NET_SPEED_LEVELS[this.stats.fishingNetSpeedLevel].durationSec;
       eventBus.emit("notify", {
         text:
           this.stats.fishingNetLevel === 1
-            ? `⚡ Electric Net unlocked (${next.fishMin}–${next.fishMax} fish)!`
-            : `⚡ Electric Net lvl.${this.stats.fishingNetLevel} (${next.fishMin}–${next.fishMax} fish)!`,
+            ? `Hired Fisherman (${next.fishMin}–${next.fishMax} fish per catch)!`
+            : `Fisherman Lv.${this.stats.fishingNetLevel} (${next.fishMin}–${next.fishMax} fish)!`,
         tone: "green",
       });
     } else if (type === "netSpeed") {
@@ -909,8 +929,9 @@ export class GameStore {
       this.stats.gold -= cur.upgradeCost;
       this.stats.fishingNetSpeedLevel++;
       const next = CONFIG.FISHING_NET_SPEED_LEVELS[this.stats.fishingNetSpeedLevel];
+      this.electricNet.durationSec = next.durationSec;
       eventBus.emit("notify", {
-        text: `⚡ Winch Speed upgraded (${next.durationSec}s)!`,
+        text: `Fisherman's Gear upgraded (${next.durationSec}s catch cycle)!`,
         tone: "green",
       });
     }

@@ -12,7 +12,7 @@ export type ShopItemId = "coffee" | "ration" | "seed_pack";
 
 export type MineUpgradeType = "cart" | "speed" | "miner";
 export type FarmUpgradeType = "plot" | "scarecrow" | "gnome";
-export type FishingUpgradeType = "net" | "netSpeed";
+export type FishingUpgradeType = "rod" | "net" | "netSpeed";
 
 export interface ItemDefinition {
   id: ItemId;
@@ -94,6 +94,7 @@ export interface PlayerStats {
   farmPlotLevel: number;
   farmScarecrow: boolean;
   farmGnomeLevel: number;
+  fishingRodLevel: number;
   fishingNetLevel: number;
   fishingNetSpeedLevel: number;
   dailyHotItem: ItemId;
@@ -124,17 +125,37 @@ export interface TooltipPayload {
 
 export type SfxName =
   | "click"
+  | "hover"
+  | "modal_open"
+  | "modal_close"
+  | "bag_open"
+  | "bag_close"
+  | "footstep"
   | "coin"
   | "harvest"
   | "plant"
   | "mine"
+  | "cart_tick"
+  | "cart_return"
+  | "pickaxe"
+  | "gnome_voice"
+  | "scarecrow"
+  | "farmer_voice"
+  | "fisherman_voice"
+  | "villager_chat"
+  | "water_pour"
   | "cook_start"
   | "cook_done"
   | "eat"
   | "splash"
   | "catch"
   | "perfect"
+  | "fish_miss"
   | "sleep"
   | "upgrade"
+  | "vendor_greet"
+  | "dog_bark"
+  | "cat_meow"
+  | "pet_play"
   | "error"
   | "teleport";

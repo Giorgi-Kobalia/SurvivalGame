@@ -26,7 +26,7 @@ export abstract class BaseScene {
         eventBus.emit("modal:open", { type: "teleports" });
       },
       tooltip: () => ({
-        text: "🧭 Travel Signpost",
+        text: "Travel Signpost",
         subtext: "Click to travel to another location (or press 1–5)",
       }),
       hoverScale: 1.06,

@@ -12,6 +12,7 @@ export interface GameEvents {
   "mine:changed": undefined;
   "cooking:changed": undefined;
   "fishing:changed": undefined;
+  "fishing:worker-catch": { count: number };
   "scene:changed": LocationId;
   "scene:request": LocationId;
   "notify": { text: string; tone?: "gold" | "green" | "red" };

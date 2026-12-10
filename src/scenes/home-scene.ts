@@ -1,9 +1,10 @@
-import { AnimatedSprite, Assets, Container, Graphics, Sprite, Text } from "pixi.js";
-import { GAME_CONSTANTS, RECIPES, THEME } from "../constants";
+import { AnimatedSprite, Assets, Container, Graphics, Sprite } from "pixi.js";
+import { HomePetsVisual } from "../art";
+import { GAME_CONSTANTS, RECIPES } from "../constants";
 import { eventBus } from "../core";
 import { createAnimatedSprite, formatTimer, makeInteractive } from "../functions";
 import { gameStore } from "../systems";
-import { drawPanel } from "../ui";
+import { RusticTimerBadge } from "../ui";
 import { BaseScene } from "./base-scene";
 
 interface SteamPuff {
@@ -19,10 +20,8 @@ export class HomeScene extends BaseScene {
   private birds: AnimatedSprite;
   private fire: AnimatedSprite;
   private boiler: Sprite;
-  private cookingBadge = new Container();
-  private cookingBg = new Graphics();
-  private cookingProgress = new Graphics();
-  private cookingText: Text;
+  private pets: HomePetsVisual;
+  private cookingTimer: RusticTimerBadge;
   private steamLayer = new Container();
   private steamPuffs: SteamPuff[] = [];
   private steamSpawnTimer = 0;
@@ -59,8 +58,8 @@ export class HomeScene extends BaseScene {
         eventBus.emit("sleep:request", undefined);
       },
       tooltip: () => ({
-        text: "🛏️ Hammock — Sleep",
-        subtext: `Advance to Day ${gameStore.stats.day + 1}, restore 100⚡ energy & grow crops`,
+        text: "Hammock — Sleep",
+        subtext: `Advance to Day ${gameStore.stats.day + 1}, restore 100 Energy & grow crops`,
       }),
       hoverScale: 1,
     });
@@ -77,8 +76,8 @@ export class HomeScene extends BaseScene {
         eventBus.emit("modal:open", { type: "upgrades" });
       },
       tooltip: () => ({
-        text: "📐 Blueprints — Upgrades",
-        subtext: "Upgrade Mine, Farm & Electric Fishing Net",
+        text: "Blueprints — Upgrades",
+        subtext: "Upgrade Mine, Farm & Fisherman",
       }),
       hoverScale: 1.07,
     });
@@ -104,19 +103,19 @@ export class HomeScene extends BaseScene {
         if (gameStore.cooking.ready && gameStore.cooking.recipeId) {
           const r = RECIPES[gameStore.cooking.recipeId];
           return {
-            text: `${r.emoji} ${r.name} Ready!`,
+            text: `${r.name} Ready!`,
             subtext: "Click to collect into your inventory",
           };
         }
         if (gameStore.cooking.active && gameStore.cooking.recipeId) {
           const r = RECIPES[gameStore.cooking.recipeId];
           return {
-            text: `🔥 Cooking ${r.name}...`,
+            text: `Cooking ${r.name}...`,
             subtext: `${formatTimer(gameStore.cooking.remainingSec)} remaining`,
           };
         }
         return {
-          text: "🍲 Cooking Boiler",
+          text: "Cooking Boiler",
           subtext: "Click to craft meals from crops & fish",
         };
       },
@@ -124,24 +123,42 @@ export class HomeScene extends BaseScene {
     });
     this.container.addChild(this.boiler);
 
-    // Cooking badge above boiler
-    this.cookingText = new Text({
-      text: "",
-      style: {
-        fontFamily: THEME.fontFamily,
-        fontSize: 20,
-        fontWeight: "bold",
-        fill: THEME.goldHex,
-      },
+    // Sleek rustic timer badge above boiler
+    this.cookingTimer = new RusticTimerBadge({
+      accentColor: 0xe89b35,
     });
-    this.cookingText.resolution = 2;
-    this.cookingText.anchor.set(0.5, 0);
-    this.cookingText.position.set(90, 6);
+    this.cookingTimer.container.position.set(842, 496);
+    this.cookingTimer.container.visible = false;
+    this.container.addChild(this.cookingTimer.container);
 
-    this.cookingBadge.addChild(this.cookingBg, this.cookingProgress, this.cookingText);
-    this.cookingBadge.position.set(752, 474);
-    this.cookingBadge.visible = false;
-    this.container.addChild(this.cookingBadge);
+    // Playful Dog & Cat chasing a yarn ball on the sunny front lawn (individually clickable!)
+    this.pets = new HomePetsVisual();
+    this.pets.container.position.set(1205, 832);
+    makeInteractive({
+      target: this.pets.dogTarget,
+      onClick: () => {
+        eventBus.emit("sfx", "dog_bark");
+        this.pets.triggerDogPet();
+      },
+      tooltip: () => ({
+        text: "Farm Dog",
+        subtext: "Click to pet!",
+      }),
+      hoverScale: 1.06,
+    });
+    makeInteractive({
+      target: this.pets.catTarget,
+      onClick: () => {
+        eventBus.emit("sfx", "cat_meow");
+        this.pets.triggerCatPet();
+      },
+      tooltip: () => ({
+        text: "Village Cat",
+        subtext: "Click to pet!",
+      }),
+      hoverScale: 1.06,
+    });
+    this.container.addChild(this.pets.container);
 
     // Travel pointer
     this.addPointer(70, 510);
@@ -155,7 +172,7 @@ export class HomeScene extends BaseScene {
       gameStore.collectCooking();
     } else if (gameStore.cooking.active) {
       eventBus.emit("notify", {
-        text: `🔥 Still cooking (${formatTimer(gameStore.cooking.remainingSec)})...`,
+        text: `Still cooking (${formatTimer(gameStore.cooking.remainingSec)})...`,
         tone: "gold",
       });
     } else {
@@ -169,32 +186,23 @@ export class HomeScene extends BaseScene {
     this.fire.visible = c.active;
 
     if (c.active) {
-      this.cookingBadge.visible = true;
-      drawPanel(this.cookingBg, 180, 48, 10, 0x241205, THEME.goldBorder, 1.8, 0.94);
+      this.cookingTimer.container.visible = true;
       const recipe = c.recipeId ? RECIPES[c.recipeId] : null;
-      this.cookingText.text = `${recipe?.emoji ?? "🔥"} ${formatTimer(c.remainingSec)}`;
-      this.cookingText.style.fill = THEME.goldHex;
-
       const pct = c.totalSec > 0 ? 1 - c.remainingSec / c.totalSec : 0;
-      this.cookingProgress.clear();
-      this.cookingProgress
-        .roundRect(12, 34, 156, 7, 3.5)
-        .fill(0x120903);
-      if (pct > 0.01) {
-        this.cookingProgress
-          .roundRect(12, 34, 156 * Math.min(1, pct), 7, 3.5)
-          .fill(0xf4a830);
-      }
+      this.cookingTimer.updateState(
+        `${recipe?.name ?? "Cooking"} ${formatTimer(c.remainingSec)}`,
+        pct,
+        { accentColor: 0xe89b35 }
+      );
       this.boiler.tint = 0xffffff;
     } else if (c.ready) {
-      this.cookingBadge.visible = true;
-      drawPanel(this.cookingBg, 180, 40, 10, 0x194725, 0x5cd67d, 2, 0.96);
+      this.cookingTimer.container.visible = true;
       const recipe = c.recipeId ? RECIPES[c.recipeId] : null;
-      this.cookingText.text = `${recipe?.emoji ?? "🍲"} Ready!`;
-      this.cookingText.style.fill = "#b8ffca";
-      this.cookingProgress.clear();
+      this.cookingTimer.updateState(`${recipe?.name ?? "Dish"} Ready!`, 1, {
+        ready: true,
+      });
     } else {
-      this.cookingBadge.visible = false;
+      this.cookingTimer.container.visible = false;
       this.boiler.tint = 0xffffff;
     }
   }
@@ -228,6 +236,9 @@ export class HomeScene extends BaseScene {
     if (this.birds.x > GAME_CONSTANTS.width + 40) {
       this.birds.x = -this.birds.width - 40;
     }
+
+    // Animate playful Dog & Cat in the yard
+    this.pets.update(deltaMs);
 
     // Pulse boiler when dish is ready
     if (gameStore.cooking.ready) {

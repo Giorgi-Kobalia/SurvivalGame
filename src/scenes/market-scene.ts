@@ -1,9 +1,10 @@
 import { AnimatedSprite, Assets, Container, Graphics, Sprite, Text } from "pixi.js";
+import { MarketVendorVisual, VillagerVisual } from "../art";
 import { GAME_CONSTANTS, ITEMS, THEME } from "../constants";
 import { eventBus } from "../core";
 import { createAnimatedSprite, makeInteractive } from "../functions";
 import { gameStore } from "../systems";
-import { drawPanel } from "../ui";
+import { drawPanel, TEXT_RESOLUTION } from "../ui";
 import { BaseScene } from "./base-scene";
 
 interface SwayItem {
@@ -23,12 +24,35 @@ interface DustMote {
   alphaMax: number;
 }
 
+interface RoadWaypoint {
+  x: number;
+  y: number;
+  scale: number;
+  pauseSec?: number;
+}
+
+interface StrollingVillager {
+  visual: VillagerVisual;
+  waypoints: RoadWaypoint[];
+  segIndex: number;
+  segProgress: number;
+  pauseRemaining: number;
+  speedPx: number;
+  direction: 1 | -1;
+}
+
 export class MarketScene extends BaseScene {
   // Sky layer
   private skyNear: Sprite;
   private skyFar: Sprite;
   private birds: AnimatedSprite;
   private birdsBaseY = 122;
+
+  // Merchant behind stall & townsfolk
+  private vendor: MarketVendorVisual;
+  private browsingWoman: VillagerVisual;
+  private villagersLayer = new Container();
+  private strollers: StrollingVillager[] = [];
 
   // Midground lantern & hover glow
   private lanternGlow = new Graphics();
@@ -72,7 +96,13 @@ export class MarketScene extends BaseScene {
     this.addSwayingMeadowDetails(foliageLayer);
     this.container.addChild(foliageLayer);
 
-    // 4. Warm flickering lantern glow & floating sunset dust motes around stall
+    // 4. Jovial Village Merchant standing right behind the market counter!
+    this.vendor = new MarketVendorVisual();
+    this.vendor.container.position.set(1235, 624);
+    this.vendor.container.scale.set(1.16);
+    this.container.addChild(this.vendor.container);
+
+    // 5. Warm flickering lantern glow & floating sunset dust motes around stall
     this.lanternGlow.position.set(1008, 544);
     this.container.addChild(this.lanternGlow);
 
@@ -96,7 +126,7 @@ export class MarketScene extends BaseScene {
     }
     this.container.addChild(motesLayer);
 
-    // 5. Stall hover highlight + clickable stall area (no separate "Open Market" button!)
+    // 6. Stall hover highlight + clickable stall area
     this.stallHoverGlow
       .roundRect(948, 358, 518, 412, 18)
       .fill({ color: 0xffdf80, alpha: 0.14 })
@@ -111,36 +141,107 @@ export class MarketScene extends BaseScene {
     makeInteractive({
       target: stallHit,
       onClick: () => {
-        eventBus.emit("sfx", "click");
+        eventBus.emit("sfx", "vendor_greet");
         eventBus.emit("modal:open", { type: "market" });
       },
       tooltip: () => ({
-        text: "🛒 Village Market Stall",
+        text: "Village Market Stall",
         subtext: "Click the stall to sell goods & buy supplies",
       }),
       hoverScale: 1,
     });
     stallHit.on("pointerover", () => {
       this.stallHovered = true;
+      this.vendor.setExcited(true);
     });
     stallHit.on("pointerout", () => {
       this.stallHovered = false;
+      this.vendor.setExcited(false);
     });
     this.container.addChild(stallHit);
 
-    // 6. Floating Daily Hot Deal banner above the awning (also clickable)
+    // 7. Lively townsfolk browsing & strolling along the curved village market path
+    this.villagersLayer.sortableChildren = true;
+    this.browsingWoman = new VillagerVisual("woman_basket");
+    this.browsingWoman.container.position.set(888, 768);
+    this.browsingWoman.container.scale.set(1.06);
+    this.browsingWoman.container.zIndex = 768;
+    this.browsingWoman.setFacing(1);
+    this.browsingWoman.setWalking(0);
+    makeInteractive({
+      target: this.browsingWoman.container,
+      onClick: () => {
+        eventBus.emit("sfx", "villager_chat");
+      },
+      tooltip: () => ({
+        text: "Townswoman",
+        subtext: "Browsing fresh produce at the stall",
+      }),
+      hoverScale: 1.03,
+    });
+    this.villagersLayer.addChild(this.browsingWoman.container);
+
+    // Winding dirt road path matching market.jpg's exact curve!
+    const roadPath: RoadWaypoint[] = [
+      { x: 960, y: 632, scale: 0.82 },
+      { x: 765, y: 668, scale: 0.9 },
+      { x: 725, y: 745, scale: 0.99 },
+      { x: 845, y: 825, scale: 1.09 },
+      { x: 1095, y: 862, scale: 1.14, pauseSec: 3.4 },
+      { x: 1415, y: 858, scale: 1.13, pauseSec: 2.6 },
+      { x: 1690, y: 816, scale: 1.07 },
+      { x: 1875, y: 770, scale: 1.02 },
+    ];
+
+    const townsman = new VillagerVisual("townsman_parcel");
+    makeInteractive({
+      target: townsman.container,
+      onClick: () => eventBus.emit("sfx", "villager_chat"),
+      hoverScale: 1.03,
+    });
+    this.villagersLayer.addChild(townsman.container);
+    this.strollers.push({
+      visual: townsman,
+      waypoints: roadPath,
+      segIndex: 2,
+      segProgress: 0.35,
+      pauseRemaining: 0,
+      speedPx: 64,
+      direction: 1,
+    });
+
+    const maiden = new VillagerVisual("maiden_cloak");
+    makeInteractive({
+      target: maiden.container,
+      onClick: () => eventBus.emit("sfx", "villager_chat"),
+      hoverScale: 1.03,
+    });
+    this.villagersLayer.addChild(maiden.container);
+    this.strollers.push({
+      visual: maiden,
+      waypoints: roadPath,
+      segIndex: 5,
+      segProgress: 0.65,
+      pauseRemaining: 0,
+      speedPx: 54,
+      direction: -1,
+    });
+
+    this.container.addChild(this.villagersLayer);
+
+    // 8. Floating Daily Hot Deal banner above the awning (also clickable)
     const bannerBg = new Graphics();
-    drawPanel(bannerBg, 360, 44, 12, 0x452205, 0xff9d42, 2, 0.94);
+    drawPanel(bannerBg, 360, 44, 12, 0x522e14, 0xd49642, 2, 0.96);
     this.hotDealText = new Text({
       text: "",
       style: {
         fontFamily: THEME.fontFamily,
         fontSize: 16,
         fontWeight: "bold",
-        fill: "#ffd28a",
+        fill: "#ffe4a8",
       },
     });
-    this.hotDealText.resolution = 2;
+    this.hotDealText.resolution = TEXT_RESOLUTION;
     this.hotDealText.anchor.set(0.5);
     this.hotDealText.position.set(180, 22);
 
@@ -149,14 +250,14 @@ export class MarketScene extends BaseScene {
     makeInteractive({
       target: this.hotDealBanner,
       onClick: () => {
-        eventBus.emit("sfx", "click");
+        eventBus.emit("sfx", "vendor_greet");
         eventBus.emit("modal:open", { type: "market" });
       },
       hoverScale: 1.03,
     });
     this.container.addChild(this.hotDealBanner);
 
-    // 7. Travel signpost on the left
+    // 9. Travel signpost on the left
     const pointer = this.addPointer(70, 490);
     this.swayItems.push({
       target: pointer,
@@ -166,7 +267,7 @@ export class MarketScene extends BaseScene {
       baseRotation: 0,
     });
 
-    // 8. Foreground parallax swaying dark-teal bushes at bottom corners
+    // 10. Foreground parallax swaying dark-teal bushes at bottom corners
     const fgBushes = new Container();
     this.addForegroundBush(fgBushes, 75, 935, 165, 118, 0.2);
     this.addForegroundBush(fgBushes, 305, 945, 125, 82, 1.5);
@@ -176,6 +277,7 @@ export class MarketScene extends BaseScene {
 
     this.subscribe(eventBus.on("state:changed", () => this.syncHotDeal()));
     this.syncHotDeal();
+    this.updateStrollers(0);
   }
 
   private addSwayingMeadowDetails(layer: Container): void {
@@ -220,9 +322,7 @@ export class MarketScene extends BaseScene {
       const c = new Container();
       c.position.set(pos.x, pos.y);
       const g = new Graphics();
-      // Stem
       g.moveTo(0, 0).lineTo(0, -14).stroke({ color: 0x3b5324, width: 2.2 });
-      // 3-petal peach flower matching home.jpg & farm.jpg
       g.circle(-5, -18, 4.5).fill(0xf49f71);
       g.circle(5, -18, 4.5).fill(0xf49f71);
       g.circle(0, -21, 4.8).fill(0xf9b487);
@@ -250,9 +350,7 @@ export class MarketScene extends BaseScene {
     bush.position.set(x, y);
 
     const g = new Graphics();
-    // Flat dark-teal rounded bush silhouette matching farm.jpg
     g.ellipse(0, -ry * 0.45, rx, ry).fill(0x13302a);
-    // Subtle lighter-green leaf veins matching farm.jpg bushes
     for (let i = -3; i <= 3; i++) {
       const angle = (i / 3.8) * 1.1;
       const tx = Math.sin(angle) * rx * 0.72;
@@ -278,7 +376,64 @@ export class MarketScene extends BaseScene {
   private syncHotDeal(): void {
     const hot = ITEMS[gameStore.stats.dailyHotItem];
     const boosted = gameStore.getItemSellPrice(hot.id);
-    this.hotDealText.text = `🔥 Hot Deal: ${hot.emoji} ${hot.name} (${boosted}g, +25%)`;
+    this.hotDealText.text = `Hot Deal: ${hot.name} (${boosted}g, +25%)`;
+  }
+
+  private updateStrollers(dt: number): void {
+    for (const s of this.strollers) {
+      const pts = s.waypoints;
+      const fromIdx = s.direction === 1 ? s.segIndex : s.segIndex + 1;
+      const toIdx = s.direction === 1 ? s.segIndex + 1 : s.segIndex;
+      const p0 = pts[fromIdx];
+      const p1 = pts[toIdx];
+
+      if (s.pauseRemaining > 0) {
+        s.pauseRemaining -= dt;
+        s.visual.setWalking(0);
+        // Face toward the market stall while paused to browse!
+        s.visual.setFacing(s.visual.container.x < 1220 ? 1 : -1);
+      } else {
+        const dx = p1.x - p0.x;
+        const dy = p1.y - p0.y;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        s.segProgress += (s.speedPx * dt) / dist;
+
+        if (s.segProgress >= 1) {
+          s.segProgress = 0;
+          if (p1.pauseSec && Math.random() < 0.7) {
+            s.pauseRemaining = p1.pauseSec;
+          }
+          if (s.direction === 1) {
+            if (s.segIndex < pts.length - 2) {
+              s.segIndex++;
+            } else {
+              // Turn around smoothly off-screen on the right
+              s.direction = -1;
+            }
+          } else {
+            if (s.segIndex > 0) {
+              s.segIndex--;
+            } else {
+              // Turn around at the back bend behind the stall
+              s.direction = 1;
+            }
+          }
+        }
+
+        const curFrom = s.direction === 1 ? pts[s.segIndex] : pts[s.segIndex + 1];
+        const curTo = s.direction === 1 ? pts[s.segIndex + 1] : pts[s.segIndex];
+        const t = s.segProgress;
+        const x = curFrom.x + (curTo.x - curFrom.x) * t;
+        const y = curFrom.y + (curTo.y - curFrom.y) * t;
+        const sc = curFrom.scale + (curTo.scale - curFrom.scale) * t;
+
+        s.visual.container.position.set(x, y);
+        s.visual.container.scale.set(sc);
+        s.visual.container.zIndex = Math.round(y);
+        s.visual.setFacing(curTo.x >= curFrom.x ? 1 : -1);
+        s.visual.setWalking(1);
+      }
+    }
   }
 
   public update(deltaMs: number): void {
@@ -302,6 +457,14 @@ export class MarketScene extends BaseScene {
     if (this.birds.x > GAME_CONSTANTS.width + 60) {
       this.birds.x = -this.birds.width - 60;
       this.birdsBaseY = 90 + Math.random() * 90;
+    }
+
+    // Animate vendor behind stall & browsing/strolling villagers
+    this.vendor.update(deltaMs);
+    this.browsingWoman.update(deltaMs);
+    this.updateStrollers(dt);
+    for (const s of this.strollers) {
+      s.visual.update(deltaMs);
     }
 
     // Swaying bushes, wildflowers, grass tufts & signpost

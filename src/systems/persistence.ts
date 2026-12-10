@@ -24,6 +24,7 @@ export function createDefaultStats(): PlayerStats {
     farmPlotLevel: 0,
     farmScarecrow: false,
     farmGnomeLevel: 0,
+    fishingRodLevel: 0,
     fishingNetLevel: 0,
     fishingNetSpeedLevel: 0,
     dailyHotItem: SELLABLE_ROTATION[0],
@@ -85,6 +86,7 @@ export function loadGameData(): Partial<SaveDataV4> | null {
       farmPlotLevel: typeof s?.farmPlotLevel === "number" ? s.farmPlotLevel : 0,
       farmScarecrow: Boolean(s?.farmScarecrow),
       farmGnomeLevel: typeof s?.farmGnomeLevel === "number" ? s.farmGnomeLevel : 0,
+      fishingRodLevel: typeof s?.fishingRodLevel === "number" ? s.fishingRodLevel : 0,
       fishingNetLevel: typeof s?.fishingNetLevel === "number" ? s.fishingNetLevel : 0,
       fishingNetSpeedLevel:
         typeof s?.fishingNetSpeedLevel === "number" ? s.fishingNetSpeedLevel : 0,

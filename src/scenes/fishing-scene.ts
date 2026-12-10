@@ -1,49 +1,62 @@
-import { AnimatedSprite, Assets, Container, Graphics, Sprite, Text } from "pixi.js";
-import { CONFIG, GAME_CONSTANTS, THEME } from "../constants";
+import { AnimatedSprite, Assets, Container, Graphics, Sprite } from "pixi.js";
+import {
+  createItemIcon,
+  EmptyPierSpotVisual,
+  FishermanHutVisual,
+  FishermanVisual,
+  TackleBoxVisual,
+} from "../art";
+import { CONFIG, GAME_CONSTANTS } from "../constants";
 import { eventBus } from "../core";
-import { clamp, createAnimatedSprite, formatTimer } from "../functions";
+import { clamp, createAnimatedSprite, formatTimer, makeInteractive } from "../functions";
 import { gameStore } from "../systems";
-import { createUiButton, drawPanel } from "../ui";
+import { createUiButton, RusticTimerBadge } from "../ui";
 import { BaseScene } from "./base-scene";
 
 export class FishingScene extends BaseScene {
-  // Ambient sky & water layers
+  // Ambient sky, hut & water layers
   private skyCloud: Sprite;
   private birds: AnimatedSprite;
   private birdsBaseY = 105;
   private swayReeds: Array<{ target: Container; phase: number; amp: number }> = [];
   private waterLayer = new Graphics();
+  private playerCastLine = new Graphics();
   private animClock = 0;
 
-  // Manual Rod Station
-  private rodPanel = new Container();
-  private castBtnContainer = new Container();
-  private activeRodContainer = new Container();
-  private barTrack = new Graphics();
+  // Scenic props on bank & pier
+  private hut: FishermanHutVisual;
+  private tackleBox: TackleBoxVisual;
+  private emptyPierSpot: EmptyPierSpotVisual;
+  private fisherman: FishermanVisual;
+  private fishermanTimer: RusticTimerBadge;
+
+  // Vertical Fishing Mini-Game (right side over the water)
+  private fishingHud = new Container();
+  private gaugeWaterCol = new Graphics();
   private zoneGraphic = new Graphics();
   private perfectGraphic = new Graphics();
   private markerGraphic = new Graphics();
   private autoFailBar = new Graphics();
+  private bubblesGraphic = new Graphics();
+  private fishingHudAlpha = 0;
+
+  private readonly colX = 32;
+  private readonly colY = 30;
+  private readonly colW = 44;
+  private readonly colH = 382;
 
   private fishingActive = false;
-  private markerPos = 0; // 0..100
+  private markerPos = 0; // 0 (bottom) .. 100 (top)
   private markerDir = 1;
   private zoneStart = 30;
   private autoFailRemaining = CONFIG.FISHING_AUTOFAIL_SEC;
-
-  // Electric Fishing Net Station
-  private netPanel = new Container();
-  private netGraphic = new Graphics();
-  private netStatusText: Text;
-  private netProgressBar = new Graphics();
-  private netBtnContainer = new Container();
 
   constructor() {
     super();
 
     this.addBackground("bg_fishing");
 
-    // Drifting sky cloud & flying birds
+    // 1. Drifting sky cloud & flying birds
     this.skyCloud = new Sprite(Assets.get("home_sky"));
     this.skyCloud.alpha = 0.88;
     this.skyCloud.position.set(180, 82);
@@ -53,7 +66,7 @@ export class FishingScene extends BaseScene {
     this.birds.position.set(-140, this.birdsBaseY);
     this.container.addChild(this.birds);
 
-    // Gently swaying shoreline reeds & grass tufts
+    // 2. Gently swaying shoreline reeds on far bank
     const reedsLayer = new Container();
     const reedPositions = [
       { x: 1620, y: 515, h: 64 },
@@ -74,222 +87,234 @@ export class FishingScene extends BaseScene {
     });
     this.container.addChild(reedsLayer);
 
-    this.container.addChild(this.waterLayer);
+    // 3. Lake water ripples & player active cast line
+    this.container.addChild(this.waterLayer, this.playerCastLine);
 
-    this.netStatusText = new Text({
-      text: "",
-      style: {
-        fontFamily: THEME.fontFamily,
-        fontSize: 16,
-        fill: "#cbe7ff",
-        align: "center",
-        wordWrap: true,
-        wordWrapWidth: 360,
+    // 4. Cozy Fisherman's Hut on the grassy bank beside the pier
+    this.hut = new FishermanHutVisual(true);
+    this.hut.container.position.set(405, 622);
+    this.hut.container.scale.set(0.96);
+    this.container.addChild(this.hut.container);
+
+    // 5. Interactive Tackle Box with fishing rods & bait sitting on the pier
+    this.tackleBox = new TackleBoxVisual();
+    this.tackleBox.container.position.set(785, 678);
+    makeInteractive({
+      target: this.tackleBox.container,
+      onClick: () => {
+        if (this.fishingActive) {
+          this.attemptCatch();
+        } else {
+          this.startFishing();
+        }
       },
+      tooltip: () => {
+        const rodLvl = gameStore.stats.fishingRodLevel;
+        const rodCfg = CONFIG.FISHING_ROD_LEVELS[rodLvl];
+        return this.fishingActive
+          ? {
+              text: "Line Cast!",
+              subtext: "Click the vertical gauge or press Space to catch!",
+            }
+          : {
+              text: `Fishing Tackle Box (Rod Lv.${rodLvl + 1})`,
+              subtext: `Click to cast (−${CONFIG.ENERGY_COST_FISHING} Energy) · ${rodCfg.fishNormal} Fish (${rodCfg.fishPerfect} on Perfect!)`,
+            };
+      },
+      hoverScale: 1.04,
     });
-    this.netStatusText.resolution = 2;
+    this.tackleBox.container.on("pointerover", () => this.tackleBox.setHovered(true));
+    this.tackleBox.container.on("pointerout", () => this.tackleBox.setHovered(false));
+    this.container.addChild(this.tackleBox.container);
 
-    this.buildRodStation();
-    this.buildElectricNetStation();
-    this.addPointer(70, 490);
+    // 6. Empty pier spot (shown before Fisherman is hired)
+    this.emptyPierSpot = new EmptyPierSpotVisual();
+    this.emptyPierSpot.container.position.set(1345, 668);
+    makeInteractive({
+      target: this.emptyPierSpot.container,
+      onClick: () => {
+        eventBus.emit("sfx", "click");
+        eventBus.emit("notify", {
+          text: "Hire the Fisherman in Home Blueprints (120g)!",
+          tone: "gold",
+        });
+      },
+      tooltip: () => ({
+        text: "Fisherman's Spot",
+        subtext: "Hire a Fisherman in Home Blueprints to catch fish automatically",
+      }),
+      hoverScale: 1.04,
+    });
+    this.container.addChild(this.emptyPierSpot.container);
 
-    this.subscribe(eventBus.on("fishing:changed", () => this.syncElectricNet()));
-    this.subscribe(eventBus.on("state:changed", () => this.syncElectricNet()));
-    this.syncElectricNet();
+    // 7. Hired Fisherman helper (replaces Electric Fishing Net!)
+    this.fisherman = new FishermanVisual();
+    this.fisherman.container.position.set(1345, 668);
+    makeInteractive({
+      target: this.fisherman.container,
+      onClick: () => this.handleFishermanClick(),
+      tooltip: () => {
+        const lvl = gameStore.stats.fishingNetLevel;
+        if (lvl <= 0) return null;
+        const cfg = CONFIG.FISHING_NET_LEVELS[lvl - 1];
+        const spd = CONFIG.FISHING_NET_SPEED_LEVELS[gameStore.stats.fishingNetSpeedLevel];
+        if (gameStore.electricNet.ready && gameStore.electricNet.pendingFish > 0) {
+          return {
+            text: `Fisherman's Basket (${gameStore.electricNet.pendingFish} Fish)`,
+            subtext: "Click to collect fish into your inventory",
+          };
+        }
+        return {
+          text: `Fisherman (Lv.${lvl})`,
+          subtext: `Auto-catches ${cfg.fishMin}–${cfg.fishMax} fish every ${spd.durationSec}s`,
+        };
+      },
+      hoverScale: 1.02,
+    });
+    this.container.addChild(this.fisherman.container);
+
+    // Compact rustic timer badge tucked neatly under the Fisherman's boots
+    this.fishermanTimer = new RusticTimerBadge({
+      accentColor: 0x6ec0c7,
+      compact: true,
+    });
+    this.fishermanTimer.container.position.set(1345, 704);
+    this.container.addChild(this.fishermanTimer.container);
+
+    // 8. Vertical Fishing Mini-Game Gauge on the right side over the water
+    this.buildVerticalFishingGauge();
+    this.container.addChild(this.fishingHud);
+
+    // 9. Travel signpost on the left meadow
+    this.addPointer(52, 512);
+
+    this.subscribe(eventBus.on("fishing:changed", () => this.syncFisherman()));
+    this.subscribe(eventBus.on("state:changed", () => this.syncFisherman()));
+    this.subscribe(
+      eventBus.on("fishing:worker-catch", () => {
+        this.fisherman.triggerCatchAnimation();
+      })
+    );
+
+    this.syncFisherman();
   }
 
-  private buildRodStation(): void {
-    this.rodPanel.position.set(470, 200);
+  private buildVerticalFishingGauge(): void {
+    this.fishingHud.position.set(1620, 178);
+    this.fishingHud.visible = false;
+    this.fishingHud.alpha = 0;
 
-    const bg = new Graphics();
-    drawPanel(bg, 470, 224, 14, 0x10253b, 0x4090cc, 2.2, 0.92);
-    this.rodPanel.addChild(bg);
+    const frameW = 98;
+    const frameH = 442;
 
-    const title = new Text({
-      text: "🎣 MANUAL FISHING ROD",
-      style: {
-        fontFamily: THEME.fontFamily,
-        fontSize: 20,
-        fontWeight: "bold",
-        fill: "#d6eeff",
-        letterSpacing: 1,
-      },
+    // Warm carved timber vertical frame (matching wooden pier & signpost)
+    const frame = new Graphics();
+    // Soft drop shadow on water
+    frame.roundRect(4, 6, frameW, frameH, 16).fill({ color: 0x163033, alpha: 0.35 });
+    // Outer dark timber casing
+    frame.roundRect(0, 0, frameW, frameH, 16).fill(0x3a2110);
+    // Warm inner wood border
+    frame.roundRect(4, 4, frameW - 8, frameH - 8, 12).fill(0x5c361a);
+    frame.roundRect(0, 0, frameW, frameH, 16).stroke({ color: 0xc29032, width: 2.2 });
+
+    // Corner brass rivets
+    const rivets = [
+      [12, 12],
+      [frameW - 12, 12],
+      [12, frameH - 12],
+      [frameW - 12, frameH - 12],
+    ];
+    for (const [rx, ry] of rivets) {
+      frame.circle(rx, ry, 3.2).fill(0xe6ba4c);
+      frame.circle(rx - 0.8, ry - 0.8, 1.1).fill(0xfff3c4);
+    }
+
+    // Hand-drawn storybook fish emblem at top of vertical gauge
+    const headerIcon = createItemIcon("fish", 24);
+    headerIcon.position.set(this.colX + this.colW / 2, 16);
+
+    // Deep turquoise water column backdrop inside gauge
+    this.gaugeWaterCol
+      .roundRect(this.colX, this.colY, this.colW, this.colH, 10)
+      .fill(0x1b454c)
+      .stroke({ color: 0x2f6b73, width: 2 });
+
+    // Clicking anywhere on the vertical gauge also attempts catch!
+    const gaugeHit = new Graphics()
+      .roundRect(0, 0, frameW, frameH, 16)
+      .fill({ color: 0xffffff, alpha: 0.001 });
+    gaugeHit.eventMode = "static";
+    gaugeHit.cursor = "pointer";
+    gaugeHit.on("pointertap", (e) => {
+      e.stopPropagation();
+      this.attemptCatch();
     });
-    title.resolution = 2;
-    title.anchor.set(0.5, 0);
-    title.position.set(235, 16);
-    this.rodPanel.addChild(title);
 
-    const subtitle = new Text({
-      text: "Hit green to catch 1🐟 · Hit gold center for Perfect (2🐟)!",
-      style: {
-        fontFamily: THEME.fontFamily,
-        fontSize: 13,
-        fill: "#98c8ed",
-      },
-    });
-    subtitle.resolution = 2;
-    subtitle.anchor.set(0.5, 0);
-    subtitle.position.set(235, 44);
-    this.rodPanel.addChild(subtitle);
-
-    // Idle cast button
-    const castBtn = createUiButton({
-      width: 280,
-      height: 74,
-      label: `🎣 Cast Rod (−${CONFIG.ENERGY_COST_FISHING} ⚡)`,
-      sublabel: "or press Space",
-      variant: "blue",
-      fontSize: 20,
-      onClick: () => this.startFishing(),
-    });
-    castBtn.position.set(95, 102);
-    this.castBtnContainer.addChild(castBtn);
-    this.rodPanel.addChild(this.castBtnContainer);
-
-    // Active timing bar
-    this.activeRodContainer.position.set(25, 76);
-    this.activeRodContainer.visible = false;
-
-    const barW = 420;
-    const barH = 34;
-    drawPanel(this.barTrack, barW, barH, 16, 0x07131f, 0x4090cc, 2, 0.95);
-
+    // Warm storybook Catch button neatly below the vertical gauge
     const catchBtn = createUiButton({
-      width: 260,
-      height: 60,
-      label: "CATCH! (Space)",
-      variant: "red",
-      fontSize: 22,
+      width: 146,
+      height: 52,
+      label: "CATCH!",
+      sublabel: "Space / Click",
+      variant: "terracotta",
+      fontSize: 18,
       onClick: () => this.attemptCatch(),
     });
-    catchBtn.position.set(80, 62);
+    catchBtn.position.set((frameW - 146) / 2, frameH + 14);
 
-    this.activeRodContainer.addChild(
-      this.barTrack,
+    this.fishingHud.addChild(
+      frame,
+      headerIcon,
+      this.gaugeWaterCol,
+      this.bubblesGraphic,
       this.zoneGraphic,
       this.perfectGraphic,
       this.markerGraphic,
       this.autoFailBar,
+      gaugeHit,
       catchBtn
     );
-    this.rodPanel.addChild(this.activeRodContainer);
-    this.container.addChild(this.rodPanel);
   }
 
-  private buildElectricNetStation(): void {
-    this.netPanel.position.set(1020, 200);
-
-    const bg = new Graphics();
-    drawPanel(bg, 430, 224, 14, 0x10253b, 0x4cc46e, 2.2, 0.92);
-    this.netPanel.addChild(bg);
-
-    const title = new Text({
-      text: "⚡ ELECTRIC FISHING NET",
-      style: {
-        fontFamily: THEME.fontFamily,
-        fontSize: 20,
-        fontWeight: "bold",
-        fill: "#d6ffe0",
-        letterSpacing: 1,
-      },
-    });
-    title.resolution = 2;
-    title.anchor.set(0.5, 0);
-    title.position.set(215, 16);
-    this.netPanel.addChild(title);
-
-    this.netStatusText.anchor.set(0.5, 0);
-    this.netStatusText.position.set(215, 50);
-    this.netPanel.addChild(this.netStatusText);
-
-    this.netProgressBar.position.set(45, 98);
-    this.netPanel.addChild(this.netProgressBar);
-
-    this.netBtnContainer.position.set(75, 128);
-    this.netPanel.addChild(this.netBtnContainer);
-
-    this.container.addChild(this.netPanel);
-    this.container.addChild(this.netGraphic);
-  }
-
-  private syncElectricNet(): void {
-    this.netBtnContainer.removeChildren();
-    this.netProgressBar.clear();
-
-    const unlocked = gameStore.isElectricNetUnlocked();
-    const net = gameStore.electricNet;
-
-    if (!unlocked) {
-      this.netStatusText.text =
-        "Automated winch net: lower into the water and collect hauls of fish!";
-      const btn = createUiButton({
-        width: 280,
-        height: 68,
-        label: "🔒 Unlock in Blueprints",
-        sublabel: "Available at Home (120g)",
-        variant: "neutral",
-        fontSize: 17,
-        onClick: () => {
-          eventBus.emit("scene:request", "home");
-        },
-      });
-      this.netBtnContainer.addChild(btn);
+  private handleFishermanClick(): void {
+    if (gameStore.electricNet.ready && gameStore.electricNet.pendingFish > 0) {
+      eventBus.emit("sfx", "fisherman_voice");
+      gameStore.collectElectricNet();
       return;
     }
-
-    const netCfg = CONFIG.FISHING_NET_LEVELS[gameStore.stats.fishingNetLevel - 1];
-    const speedCfg =
-      CONFIG.FISHING_NET_SPEED_LEVELS[gameStore.stats.fishingNetSpeedLevel];
-
-    if (net.ready) {
-      this.netStatusText.text = `✨ Net raised! Caught ${net.pendingFish} fresh fish!`;
-      this.netProgressBar.roundRect(0, 0, 340, 14, 7).fill(0x2ecc71);
-      const btn = createUiButton({
-        width: 280,
-        height: 68,
-        label: `🐟 Collect ${net.pendingFish} Fish!`,
-        variant: "green",
-        fontSize: 20,
-        onClick: () => {
-          gameStore.collectElectricNet();
-        },
+    const lvl = gameStore.stats.fishingNetLevel;
+    if (lvl > 0) {
+      const cfg = CONFIG.FISHING_NET_LEVELS[lvl - 1];
+      const spd = CONFIG.FISHING_NET_SPEED_LEVELS[gameStore.stats.fishingNetSpeedLevel];
+      eventBus.emit("sfx", "fisherman_voice");
+      eventBus.emit("notify", {
+        text: `Fisherman Lv.${lvl}: catches ${cfg.fishMin}–${cfg.fishMax} fish every ${spd.durationSec}s`,
+        tone: "gold",
       });
-      this.netBtnContainer.addChild(btn);
-    } else if (net.active) {
-      const rem = Math.max(0, net.durationSec - net.elapsedSec);
-      const pct = clamp(net.elapsedSec / net.durationSec, 0, 1);
-      this.netStatusText.text = `⚡ Net lowered underwater · ${formatTimer(rem)} left`;
+    }
+  }
 
-      this.netProgressBar.roundRect(0, 0, 340, 14, 7).fill(0x07131f);
-      if (pct > 0.01) {
-        this.netProgressBar.roundRect(0, 0, 340 * pct, 14, 7).fill(0x38bdf8);
-      }
+  private syncFisherman(): void {
+    const hired = gameStore.isElectricNetUnlocked();
+    this.fisherman.container.visible = hired;
+    this.fishermanTimer.container.visible = hired;
+    this.emptyPierSpot.container.visible = !hired;
 
-      const btn = createUiButton({
-        width: 280,
-        height: 68,
-        label: "⚡ Catching Fish...",
-        sublabel: "Safe to visit other locations",
-        disabled: true,
-        variant: "blue",
-        fontSize: 18,
-      });
-      this.netBtnContainer.addChild(btn);
+    if (!hired) return;
+
+    const net = gameStore.electricNet;
+    const hasPending = net.ready && net.pendingFish > 0;
+    this.fisherman.setHasPendingFish(hasPending);
+
+    if (hasPending) {
+      this.fishermanTimer.updateState(`+${net.pendingFish} Fish`, 1, { ready: true });
     } else {
-      this.netStatusText.text = `Lv.${gameStore.stats.fishingNetLevel} Net · ${netCfg.fishMin}–${netCfg.fishMax} fish in ${speedCfg.durationSec}s`;
-      const btn = createUiButton({
-        width: 280,
-        height: 68,
-        label: `⚡ Lower Net (−${CONFIG.ENERGY_COST_NET} ⚡)`,
-        sublabel: "Auto-rises when full",
-        variant: "green",
-        fontSize: 19,
-        onClick: () => {
-          gameStore.startElectricNet();
-        },
+      const dur = Math.max(1, net.durationSec);
+      const rem = Math.max(0, dur - net.elapsedSec);
+      const pct = clamp(net.elapsedSec / dur, 0, 1);
+      this.fishermanTimer.updateState(formatTimer(rem), pct, {
+        accentColor: 0x6ec0c7,
       });
-      this.netBtnContainer.addChild(btn);
     }
   }
 
@@ -301,28 +326,27 @@ export class FishingScene extends BaseScene {
     this.markerPos = 0;
     this.markerDir = 1;
     this.autoFailRemaining = CONFIG.FISHING_AUTOFAIL_SEC;
+    const rodCfg = CONFIG.FISHING_ROD_LEVELS[gameStore.stats.fishingRodLevel];
+    const maxStart = Math.max(CONFIG.FISHING_ZONE_MIN, 88 - rodCfg.zoneWidth);
     this.zoneStart =
-      CONFIG.FISHING_ZONE_MIN +
-      Math.random() * (CONFIG.FISHING_ZONE_MAX_START - CONFIG.FISHING_ZONE_MIN);
+      CONFIG.FISHING_ZONE_MIN + Math.random() * (maxStart - CONFIG.FISHING_ZONE_MIN);
 
-    this.castBtnContainer.visible = false;
-    this.activeRodContainer.visible = true;
+    this.fishingHud.visible = true;
     eventBus.emit("sfx", "splash");
-    this.drawFishingBar();
+    this.drawFishingGauge();
   }
 
   private stopFishing(): void {
     this.fishingActive = false;
-    this.castBtnContainer.visible = true;
-    this.activeRodContainer.visible = false;
   }
 
   private attemptCatch(): void {
     if (!this.fishingActive) return;
 
-    const zoneEnd = this.zoneStart + CONFIG.FISHING_ZONE_WIDTH;
-    const zoneCenter = this.zoneStart + CONFIG.FISHING_ZONE_WIDTH / 2;
-    const perfectHalf = CONFIG.FISHING_PERFECT_WIDTH / 2;
+    const rodCfg = CONFIG.FISHING_ROD_LEVELS[gameStore.stats.fishingRodLevel];
+    const zoneEnd = this.zoneStart + rodCfg.zoneWidth;
+    const zoneCenter = this.zoneStart + rodCfg.zoneWidth / 2;
+    const perfectHalf = rodCfg.perfectWidth / 2;
 
     const inPerfect =
       this.markerPos >= zoneCenter - perfectHalf &&
@@ -332,59 +356,107 @@ export class FishingScene extends BaseScene {
     this.stopFishing();
 
     if (inPerfect) {
-      gameStore.addItem("fish", 2);
+      gameStore.addItem("fish", rodCfg.fishPerfect);
       eventBus.emit("sfx", "perfect");
       eventBus.emit("floatingText", {
-        text: "⭐ PERFECT! +2 🐟",
-        x: 655,
+        text: `PERFECT! +${rodCfg.fishPerfect} Fish`,
+        x: 1520,
         y: 440,
         color: "#ffe28a",
       });
     } else if (inZone) {
-      gameStore.addItem("fish", 1);
+      gameStore.addItem("fish", rodCfg.fishNormal);
       eventBus.emit("sfx", "catch");
       eventBus.emit("floatingText", {
-        text: "+1 🐟 Fish",
-        x: 655,
+        text: `+${rodCfg.fishNormal} Fish`,
+        x: 1520,
         y: 440,
-        color: "#7dd3fc",
+        color: "#a8f0e8",
       });
     } else {
-      eventBus.emit("sfx", "error");
-      eventBus.emit("notify", { text: "Missed! Try again.", tone: "red" });
+      eventBus.emit("sfx", "fish_miss");
+      eventBus.emit("notify", { text: "Missed! The fish slipped away.", tone: "red" });
     }
   }
 
-  private drawFishingBar(): void {
-    const barW = 420;
-    const barH = 34;
+  private drawFishingGauge(): void {
+    const x = this.colX + 3;
+    const w = this.colW - 6;
+    const bottomY = this.colY + this.colH;
+    const rodCfg = CONFIG.FISHING_ROD_LEVELS[gameStore.stats.fishingRodLevel];
 
-    const zX = (this.zoneStart / 100) * barW;
-    const zW = (CONFIG.FISHING_ZONE_WIDTH / 100) * barW;
+    // Helper: map 0..100 (bottom -> top) to Y pixel coordinate
+    const pctToY = (pct: number) => bottomY - (pct / 100) * this.colH;
+
+    // 1. Sage-green catch zone (vertical slice scaled by Rod level)
+    const zTopY = pctToY(this.zoneStart + rodCfg.zoneWidth);
+    const zH = (rodCfg.zoneWidth / 100) * this.colH;
     this.zoneGraphic.clear();
     this.zoneGraphic
-      .rect(zX, 2, zW, barH - 4)
-      .fill({ color: 0x2ecc71, alpha: 0.52 });
+      .roundRect(x, zTopY, w, zH, 6)
+      .fill({ color: 0x62b868, alpha: 0.72 })
+      .stroke({ color: 0x9ce89e, width: 1.4, alpha: 0.85 });
 
-    const pCenter = this.zoneStart + CONFIG.FISHING_ZONE_WIDTH / 2;
-    const pW = (CONFIG.FISHING_PERFECT_WIDTH / 100) * barW;
-    const pX = (pCenter / 100) * barW - pW / 2;
+    // 2. Warm golden Perfect center band (wider at higher Rod levels)
+    const pCenter = this.zoneStart + rodCfg.zoneWidth / 2;
+    const pH = (rodCfg.perfectWidth / 100) * this.colH;
+    const pTopY = pctToY(pCenter + rodCfg.perfectWidth / 2);
     this.perfectGraphic.clear();
     this.perfectGraphic
-      .rect(pX, 2, pW, barH - 4)
-      .fill({ color: 0xf4d060, alpha: 0.78 });
+      .roundRect(x + 1, pTopY, w - 2, pH, 4)
+      .fill({ color: 0xf4d060, alpha: 0.92 });
 
-    const mX = (this.markerPos / 100) * (barW - 8) + 2;
+    // 3. Animated vertical bobber/fish slider marker
+    const mY = clamp(pctToY(this.markerPos), this.colY + 8, bottomY - 8);
     this.markerGraphic.clear();
-    this.markerGraphic.roundRect(mX, 0, 6, barH, 3).fill(0xffffff);
+    // Crisp horizontal indicator bar with flanking pointer triangles
+    this.markerGraphic
+      .roundRect(this.colX - 4, mY - 4.5, this.colW + 8, 9, 4)
+      .fill(0xfff8e2)
+      .stroke({ color: 0x3a2110, width: 1.8 });
+    // Red bobber center dot
+    this.markerGraphic.circle(this.colX + this.colW / 2, mY, 3.8).fill(0xc94a32);
+    // Flanking pointer arrowheads
+    this.markerGraphic
+      .poly([this.colX - 11, mY - 5, this.colX - 3, mY, this.colX - 11, mY + 5])
+      .fill(0xf4d060);
+    this.markerGraphic
+      .poly([
+        this.colX + this.colW + 11,
+        mY - 5,
+        this.colX + this.colW + 3,
+        mY,
+        this.colX + this.colW + 11,
+        mY + 5,
+      ])
+      .fill(0xf4d060);
 
-    // Remaining time thin bar under main bar
+    // 4. Vertical remaining-time strip neatly tucked along left of column
     const timePct = clamp(this.autoFailRemaining / CONFIG.FISHING_AUTOFAIL_SEC, 0, 1);
+    const barX = 13;
+    const barW = 9;
     this.autoFailBar.clear();
-    this.autoFailBar.roundRect(0, 42, barW, 8, 4).fill(0x07131f);
     this.autoFailBar
-      .roundRect(0, 42, barW * timePct, 8, 4)
-      .fill(timePct > 0.3 ? 0x4ca3e0 : 0xe74c3c);
+      .roundRect(barX, this.colY, barW, this.colH, 4)
+      .fill(0x1f1209)
+      .stroke({ color: 0x7d5824, width: 1 });
+    const fillH = Math.max(0, Math.round((this.colH - 2) * timePct));
+    if (fillH > 2) {
+      this.autoFailBar
+        .rect(barX + 1, bottomY - 1 - fillH, barW - 2, fillH)
+        .fill(timePct > 0.32 ? 0xe8b948 : 0xd1523e);
+    }
+
+    // 5. Gentle rising bubbles inside the water column
+    this.bubblesGraphic.clear();
+    for (let i = 0; i < 4; i++) {
+      const bPhase = (this.animClock * 0.35 + i * 0.27) % 1;
+      const bx = this.colX + 10 + ((i * 11) % (this.colW - 20)) + Math.sin(this.animClock * 2 + i) * 3;
+      const by = bottomY - 8 - bPhase * (this.colH - 16);
+      this.bubblesGraphic
+        .circle(bx, by, 2.2 + (i % 2))
+        .fill({ color: 0xc2eff2, alpha: (1 - bPhase) * 0.35 });
+    }
   }
 
   public override handleSpaceKey(): void {
@@ -417,6 +489,13 @@ export class FishingScene extends BaseScene {
       r.target.rotation = Math.sin(this.animClock * 1.9 + r.phase) * r.amp;
     }
 
+    // Update hut chimney smoke, tackle box hover glow & Fisherman animation
+    this.hut.update(deltaMs);
+    this.tackleBox.update(deltaMs);
+    if (this.fisherman.container.visible) {
+      this.fisherman.update(deltaMs);
+    }
+
     // Gentle animated ripples on calm lake water
     this.waterLayer.clear();
     for (let i = 0; i < 4; i++) {
@@ -429,20 +508,40 @@ export class FishingScene extends BaseScene {
         .stroke({ color: 0xfff4c8, width: 2, alpha: (1 - phase) * 0.5 });
     }
 
-    // Electric net underwater glow dropping right from the wooden pier winch
-    this.netGraphic.clear();
-    if (gameStore.electricNet.active) {
-      const pulse = 0.5 + 0.5 * Math.sin(this.animClock * 8);
-      this.netGraphic
-        .moveTo(1255, 535)
-        .lineTo(1255, 825)
-        .stroke({ color: 0x7dd3fc, width: 3.5, alpha: 0.9 });
-      this.netGraphic
-        .ellipse(1255, 825, 86 + pulse * 14, 24 + pulse * 5)
-        .stroke({ color: 0x38bdf8, width: 3, alpha: 0.55 + pulse * 0.4 });
+    // Smooth fade in/out for vertical fishing gauge
+    const hudTarget = this.fishingActive ? 1 : 0;
+    this.fishingHudAlpha += (hudTarget - this.fishingHudAlpha) * Math.min(1, dt * 12);
+    this.fishingHud.alpha = this.fishingHudAlpha;
+    if (!this.fishingActive && this.fishingHudAlpha < 0.02) {
+      this.fishingHud.visible = false;
     }
 
-    // Manual fishing minigame 60fps Ticker update
+    // Draw active player fishing line & bobber into foreground lake water while minigame is active
+    this.playerCastLine.clear();
+    if (this.fishingActive) {
+      const bobX = 1095;
+      const bobY = 822 + Math.sin(this.animClock * 8) * 3.5;
+      // Line from tackle box rod tip arcing out to bobber in front of the pier
+      this.playerCastLine
+        .moveTo(847, 540)
+        .quadraticCurveTo(995, 560, bobX, bobY - 4)
+        .stroke({ color: 0xfaf2dc, width: 1.8, alpha: 0.9 });
+      // Animated splash rings around player bobber
+      const splashP = (this.animClock * 1.35) % 1;
+      const sr = 10 + splashP * 38;
+      this.playerCastLine
+        .ellipse(bobX, bobY + 4, sr, sr * 0.28)
+        .stroke({ color: 0xfff8d6, width: 2.2, alpha: (1 - splashP) * 0.8 });
+      // Classic red-and-cream bobber
+      this.playerCastLine.circle(bobX, bobY, 7.5).fill(0xf7ecd2);
+      this.playerCastLine
+        .moveTo(bobX - 7.5, bobY)
+        .arc(bobX, bobY, 7.5, Math.PI, Math.PI * 2)
+        .closePath()
+        .fill(0xc94a32);
+    }
+
+    // Manual vertical fishing minigame 60fps Ticker update
     if (this.fishingActive) {
       this.markerPos += this.markerDir * CONFIG.FISHING_MARKER_SPEED * dt;
       if (this.markerPos >= 98) {
@@ -456,12 +555,12 @@ export class FishingScene extends BaseScene {
       this.autoFailRemaining -= dt;
       if (this.autoFailRemaining <= 0) {
         this.stopFishing();
-        eventBus.emit("sfx", "error");
+        eventBus.emit("sfx", "fish_miss");
         eventBus.emit("notify", { text: "The fish got away...", tone: "red" });
         return;
       }
 
-      this.drawFishingBar();
+      this.drawFishingGauge();
     }
   }
 }

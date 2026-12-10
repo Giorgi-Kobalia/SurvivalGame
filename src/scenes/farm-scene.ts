@@ -1,15 +1,16 @@
-import { Assets, Container, Sprite, Text } from "pixi.js";
-import { CONFIG, CROP_EMOJI, GAME_CONSTANTS, ITEMS, THEME } from "../constants";
+import { Assets, Container, Graphics, Sprite, Text } from "pixi.js";
+import { FarmerVisual } from "../art";
+import { CONFIG, GAME_CONSTANTS, ITEMS, THEME } from "../constants";
 import { eventBus } from "../core";
-import { createAnimatedSprite, makeInteractive } from "../functions";
+import { makeInteractive } from "../functions";
 import { gameStore } from "../systems";
-import { createUiButton } from "../ui";
+import { createUiButton, drawPanel, TEXT_RESOLUTION } from "../ui";
 import { BaseScene } from "./base-scene";
 
 interface PlotVisual {
   container: Container;
   sprite: Sprite;
-  badge: Text;
+  badge: Container;
   ready: boolean;
 }
 
@@ -17,12 +18,15 @@ export class FarmScene extends BaseScene {
   private sky: Sprite;
   private windmill: Sprite;
   private scarecrow: Sprite;
-  private farmGnomeContainer = new Container();
-  private farmGnomeLabel: Text;
+  private farmer: FarmerVisual;
+  private farmerBadge = new Container();
+  private farmerBadgeBg = new Graphics();
+  private farmerBadgeText: Text;
   private plotsLayer = new Container();
   private plots: PlotVisual[] = [];
   private harvestAllContainer = new Container();
   private animClock = 0;
+  private scarecrowShakeTimer = 0;
 
   constructor() {
     super();
@@ -40,37 +44,74 @@ export class FarmScene extends BaseScene {
     this.sky.position.set(1300, 80);
     this.container.addChild(this.sky);
 
-    // Scarecrow (shown if upgraded)
+    // Scarecrow (shown if upgraded — clickable with straw & crow sound!)
     this.scarecrow = new Sprite(Assets.get("farm_stickman"));
     this.scarecrow.anchor.set(0.5, 1);
     this.scarecrow.position.set(350 + 102, 300 + 345);
     this.scarecrow.visible = false;
+    makeInteractive({
+      target: this.scarecrow,
+      onClick: () => {
+        this.scarecrowShakeTimer = 0.65;
+        eventBus.emit("sfx", "scarecrow");
+        eventBus.emit("notify", {
+          text: "Scarecrow guards the crops (−1 growth day)!",
+          tone: "gold",
+        });
+      },
+      tooltip: () => ({
+        text: "Scarecrow",
+        subtext: "Protects crops and speeds up growth by 1 day",
+      }),
+      hoverScale: 1.03,
+    });
     this.container.addChild(this.scarecrow);
 
-    // Farmer Gnome (shown if hired)
-    const gnomeSprite = createAnimatedSprite("mine_cart_full_sheet", 0.1);
-    const sc = 82 / gnomeSprite.texture.width;
-    gnomeSprite.scale.set(sc);
-    gnomeSprite.position.set(0, 22);
+    // Animated storybook Farmer standing firmly on the meadow beside Plot #1
+    this.farmer = new FarmerVisual();
+    this.farmer.container.position.set(220, 778);
+    this.farmer.container.visible = false;
+    makeInteractive({
+      target: this.farmer.container,
+      onClick: () => {
+        const lvl = gameStore.stats.farmGnomeLevel;
+        if (lvl <= 0) return;
+        const crops = CONFIG.FARM_GNOME_LEVELS[lvl - 1].crops;
+        eventBus.emit("sfx", "farmer_voice");
+        eventBus.emit("notify", {
+          text: `Farmer Lv.${lvl}: brings +${crops} fresh crops every morning!`,
+          tone: "green",
+        });
+      },
+      tooltip: () => {
+        const lvl = gameStore.stats.farmGnomeLevel;
+        if (lvl <= 0) return null;
+        const crops = CONFIG.FARM_GNOME_LEVELS[lvl - 1].crops;
+        return {
+          text: `Farmhand (Lv.${lvl})`,
+          subtext: `Delivers +${crops} random crops each morning when you sleep`,
+        };
+      },
+      hoverScale: 1.03,
+    });
+    this.container.addChild(this.farmer.container);
 
-    this.farmGnomeLabel = new Text({
+    // Sleek rustic wooden badge above the Farmer
+    this.farmerBadgeText = new Text({
       text: "",
       style: {
         fontFamily: THEME.fontFamily,
-        fontSize: 15,
+        fontSize: 14,
         fontWeight: "bold",
-        fill: "#d6ffe0",
-        stroke: { color: "#140a03", width: 4 },
+        fill: "#e6f7d8",
       },
     });
-    this.farmGnomeLabel.resolution = 2;
-    this.farmGnomeLabel.anchor.set(0.5, 0);
-    this.farmGnomeLabel.position.set(41, 0);
-
-    this.farmGnomeContainer.addChild(gnomeSprite, this.farmGnomeLabel);
-    this.farmGnomeContainer.position.set(155, 540);
-    this.farmGnomeContainer.visible = false;
-    this.container.addChild(this.farmGnomeContainer);
+    this.farmerBadgeText.resolution = TEXT_RESOLUTION;
+    this.farmerBadgeText.anchor.set(0.5);
+    this.farmerBadge.addChild(this.farmerBadgeBg, this.farmerBadgeText);
+    this.farmerBadge.position.set(226, 810);
+    this.farmerBadge.visible = false;
+    this.container.addChild(this.farmerBadge);
 
     // Plots layer
     this.container.addChild(this.plotsLayer);
@@ -92,13 +133,18 @@ export class FarmScene extends BaseScene {
     this.plotsLayer.removeChildren();
     this.plots = [];
 
-    // Scarecrow & Farmer gnome
+    // Scarecrow & Farmer
     this.scarecrow.visible = gameStore.stats.farmScarecrow;
     const hasFarmer = gameStore.stats.farmGnomeLevel > 0;
-    this.farmGnomeContainer.visible = hasFarmer;
+    this.farmer.container.visible = hasFarmer;
+    this.farmerBadge.visible = hasFarmer;
     if (hasFarmer) {
       const crops = CONFIG.FARM_GNOME_LEVELS[gameStore.stats.farmGnomeLevel - 1].crops;
-      this.farmGnomeLabel.text = `🧑‍🌾 +${crops}/day`;
+      this.farmerBadgeText.text = `+${crops} crops/day`;
+      const bw = Math.max(98, this.farmerBadgeText.width + 22);
+      const bh = 28;
+      drawPanel(this.farmerBadgeBg, bw, bh, 9, 0x2d4d25, 0x86c466, 1.6, 0.94);
+      this.farmerBadgeBg.position.set(-bw / 2, -bh / 2);
     }
 
     const unlockedSlots = gameStore.getUnlockedFarmSlots();
@@ -124,17 +170,30 @@ export class FarmScene extends BaseScene {
       const sprite = new Sprite(Assets.get(assetKey));
       sprite.anchor.set(0.5, 1);
 
-      const badge = new Text({
-        text: isLocked ? "🔒" : crop && crop.stage >= 3 ? "✨" : "",
-        style: {
-          fontSize: isLocked ? 24 : 26,
-          fill: "#ffe28a",
-          stroke: { color: "#140a03", width: 4 },
-        },
-      });
-      badge.resolution = 2;
-      badge.anchor.set(0.5, 1);
-      badge.position.set(0, -sprite.height - 8);
+      // Hand-drawn iron padlock (locked) or golden medieval star sparkle (harvest-ready)
+      const badge = new Container();
+      const badgeG = new Graphics();
+      if (isLocked) {
+        // Little wrought-iron medieval padlock
+        badgeG
+          .moveTo(-6, -12)
+          .arc(0, -12, 6, Math.PI, Math.PI * 2)
+          .stroke({ color: 0x5c534c, width: 3 });
+        badgeG
+          .roundRect(-9, -12, 18, 14, 3)
+          .fill(0x4a423c)
+          .stroke({ color: 0xb88635, width: 1.4 });
+        badgeG.circle(0, -6, 2.2).fill(0xe8bc48);
+      } else if (crop && crop.stage >= 3) {
+        // Warm golden 4-point harvest star sparkle
+        badgeG
+          .poly([0, -14, 3.5, -3.5, 14, 0, 3.5, 3.5, 0, 14, -3.5, 3.5, -14, 0, -3.5, -3.5])
+          .fill(0xffe27a)
+          .stroke({ color: 0x8f5914, width: 1.5 });
+        badgeG.circle(0, 0, 3).fill(0xfffbe0);
+      }
+      badge.addChild(badgeG);
+      badge.position.set(0, -sprite.height - 16);
 
       plotContainer.addChild(sprite, badge);
 
@@ -145,12 +204,12 @@ export class FarmScene extends BaseScene {
           target: plotContainer,
           onClick: () => {
             eventBus.emit("notify", {
-              text: "🔒 Unlock more farm plots in Home Blueprints!",
+              text: "Unlock more farm plots in Home Blueprints!",
               tone: "gold",
             });
           },
           tooltip: () => ({
-            text: `🔒 Locked Plot #${i + 1}`,
+            text: `Locked Plot #${i + 1}`,
             subtext: "Unlock in Home Blueprints",
           }),
           hoverScale: 1.02,
@@ -164,13 +223,13 @@ export class FarmScene extends BaseScene {
             const c = gameStore.farm[plotIdx];
             if (!c) {
               return {
-                text: `🌱 Empty Plot #${plotIdx + 1}`,
-                subtext: `Click to plant seeds (−${CONFIG.ENERGY_COST_PLANT} ⚡)`,
+                text: `Empty Plot #${plotIdx + 1}`,
+                subtext: `Click to plant seeds (−${CONFIG.ENERGY_COST_PLANT} Energy)`,
               };
             }
             if (c.stage >= 3) {
               return {
-                text: `${CROP_EMOJI[c.type]} ${ITEMS[c.type].name} — Ready!`,
+                text: `${ITEMS[c.type].name} — Ready!`,
                 subtext: "Click to harvest",
               };
             }
@@ -179,7 +238,7 @@ export class FarmScene extends BaseScene {
               gameStore.getGrowDays(c.type) - (gameStore.stats.day - c.dayPlanted)
             );
             return {
-              text: `${CROP_EMOJI[c.type]} ${ITEMS[c.type].name} (Stage ${c.stage}/3)`,
+              text: `${ITEMS[c.type].name} (Stage ${c.stage}/3)`,
               subtext: `Ready in ~${daysLeft} day${daysLeft > 1 ? "s" : ""} (sleep at Home)`,
             };
           },
@@ -203,7 +262,7 @@ export class FarmScene extends BaseScene {
       const btn = createUiButton({
         width: 240,
         height: 52,
-        label: `🌾 Harvest All (${readyCount})`,
+        label: `Harvest All (${readyCount})`,
         variant: "green",
         fontSize: 18,
         onClick: () => {
@@ -222,10 +281,9 @@ export class FarmScene extends BaseScene {
     } else if (crop.stage >= 3) {
       const plot = this.plots[index];
       const name = ITEMS[crop.type].name;
-      const emoji = CROP_EMOJI[crop.type];
       if (gameStore.harvestCrop(index) && plot) {
         eventBus.emit("floatingText", {
-          text: `${emoji} +1 ${name}`,
+          text: `+1 ${name}`,
           x: plot.container.x,
           y: plot.container.y - 160,
           color: "#a8f5b2",
@@ -237,7 +295,7 @@ export class FarmScene extends BaseScene {
         gameStore.getGrowDays(crop.type) - (gameStore.stats.day - crop.dayPlanted)
       );
       eventBus.emit("notify", {
-        text: `${CROP_EMOJI[crop.type]} Growing... ~${daysLeft} day${daysLeft > 1 ? "s" : ""} left (sleep to advance day)`,
+        text: `${ITEMS[crop.type].name} growing... ~${daysLeft} day${daysLeft > 1 ? "s" : ""} left (sleep to advance day)`,
         tone: "gold",
       });
     }
@@ -256,14 +314,19 @@ export class FarmScene extends BaseScene {
       this.sky.x = GAME_CONSTANTS.width + 60;
     }
 
-    // Subtle scarecrow breeze sway
+    // Subtle scarecrow breeze sway + playful wobble when clicked
     if (this.scarecrow.visible) {
-      this.scarecrow.rotation = Math.sin(this.animClock * 1.8) * 0.03;
+      let shake = 0;
+      if (this.scarecrowShakeTimer > 0) {
+        this.scarecrowShakeTimer = Math.max(0, this.scarecrowShakeTimer - dt);
+        shake = Math.sin(this.scarecrowShakeTimer * 28) * 0.14 * (this.scarecrowShakeTimer / 0.65);
+      }
+      this.scarecrow.rotation = Math.sin(this.animClock * 1.8) * 0.03 + shake;
     }
 
-    // Subtle farmer gnome bob
-    if (this.farmGnomeContainer.visible) {
-      this.farmGnomeContainer.y = 540 + Math.sin(this.animClock * 3) * 4;
+    // Animate storybook Farmer tending his sprout
+    if (this.farmer.container.visible) {
+      this.farmer.update(deltaMs);
     }
 
     // Pulse ready-to-harvest crops
@@ -274,7 +337,7 @@ export class FarmScene extends BaseScene {
         const g = Math.round(230 + pulse * 25);
         const b = Math.round(170 + pulse * 85);
         plot.sprite.tint = (r << 16) | (g << 8) | b;
-        plot.badge.y = -plot.sprite.height - 10 + Math.sin(this.animClock * 4) * 5;
+        plot.badge.y = -plot.sprite.height - 18 + Math.sin(this.animClock * 4) * 5;
       }
     }
   }

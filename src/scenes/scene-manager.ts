@@ -45,7 +45,7 @@ export class SceneManager {
     if (id === gameStore.currentLocation) return;
 
     const meta = LOCATIONS.find((l) => l.id === id);
-    const label = meta ? `${meta.emoji} Traveling to ${meta.name}...` : "Traveling...";
+    const label = meta ? `Traveling to ${meta.name}...` : "Traveling...";
     eventBus.emit("sfx", "teleport");
     eventBus.emit("modal:close", undefined);
     eventBus.emit("tooltip:hide", undefined);
@@ -61,7 +61,7 @@ export class SceneManager {
     eventBus.emit("modal:close", undefined);
     eventBus.emit("tooltip:hide", undefined);
 
-    this.curtain.play(`🌙 Resting... Day ${nextDay}`, () => {
+    this.curtain.play(`Resting... Day ${nextDay}`, () => {
       gameStore.sleep();
       this.mountScene("home");
     });

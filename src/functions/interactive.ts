@@ -29,6 +29,7 @@ export function makeInteractive({
 
   target.on("pointerover", (e) => {
     target.scale.set(baseScaleX * hoverScale, baseScaleY * hoverScale);
+    eventBus.emit("sfx", "hover");
     if (tooltip) {
       const tip = tooltip();
       if (tip) {
